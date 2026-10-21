@@ -1,4 +1,10 @@
-# keybitdo — 8BitDo Ultimate 2C (wired) as a macOS shortcut pad
+# keybitdo — 8BitDo Pro 2 Wired as a macOS shortcut pad
+
+> **Update (2026-10-21):** the pad turned out to be an **8BitDo Pro 2 Wired** (USB `2DC8:3106`), not an
+> Ultimate 2C. It comes up in XInput mode, which macOS has no driver for; after ~1 s it falls back to
+> Switch Pro Controller mode (`057E:2009`) and then disconnects. `Sources/KeybitdoCore/XInputUSB.swift`
+> claims the XInput interface from user space (IOUSBHost) so the pad stays connected. The DInput notes
+> below (hold B at plug-in) still work as a fallback. See README.md for the current setup.
 
 ## Context
 Goal: make an 8BitDo Ultimate 2C wired gamepad work as a configurable macro pad

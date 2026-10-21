@@ -1,0 +1,16 @@
+{
+  "deadzone": 0.5,
+  "map": {
+    "south": "space",
+    "east": "return",
+    "lb": "cmd+tab",
+    "start": "cmd+shift+4",
+    "hat_up": "up",
+    "hat_down": "down",
+    "hat_left": "ctrl+left",
+    "hat_right": "ctrl+right",
+    "axis_x_neg": "left",
+    "axis_x_pos": "right",
+    "rt": "shift"
+  }
+}
