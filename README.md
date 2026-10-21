@@ -1,0 +1,86 @@
+# keybitdo
+
+Turn an **8BitDo Pro 2 Wired** (USB `2DC8:3106`) into a macOS shortcut pad: each button sends a key or a
+shortcut such as `cmd+shift+4` or `ctrl+left`. Native Swift, no dependencies
+(IOKit `IOHIDManager` and `IOUSBHost` for input, `CGEvent` for output).
+
+## Why the pad disconnects on a Mac
+
+Plugged in normally, the pad speaks XInput (the Xbox 360 wired protocol). macOS has no driver for it,
+so nothing answers. After about a second the pad falls back to Nintendo Switch Pro Controller mode,
+which macOS only supports over Bluetooth, then it gives up and drops off the bus. That is the
+"connects, then disconnects" you see in System Information.
+
+`keybitdo` fixes this by claiming the pad from user space the moment it appears, sending the
+player-1 LED command a Windows host would send, and reading the XInput reports directly. The pad
+then stays connected in Xbox mode for as long as `keybitdo` runs. Start `keybitdo` **before**
+plugging the pad in.
+
+Alternative without `keybitdo` running: hold **B** while plugging in the cable. The pad comes up in
+DInput mode as a plain HID gamepad, which `keybitdo` also reads (button names differ, see `probe`).
+
+## Setup
+
+1. Build: `swift build` (run the tests with `swift test`).
+2. Start the probe, then plug the pad in:
+   ```sh
+   swift run keybitdo probe
+   ```
+   You should see `connected: 8BitDo Pro 2 (Xbox mode)`. Every press prints the raw value and the
+   virtual name, e.g. `xinput  south down  -> south down`.
+3. Copy `keymap.example.json` to `keymap.json`, then edit it:
+   ```sh
+   swift run keybitdo run --config keymap.json
+   ```
+4. **Grant Accessibility.** The first run opens the system prompt. Enable the terminal app you run it from
+   under System Settings → Privacy & Security → Accessibility, then restart `keybitdo`.
+
+Add `--any` to either command to match any gamepad or joystick, not only 8BitDo devices (VID `0x2DC8`).
+
+**Keep `keybitdo` running.** About a second after nothing polls the pad it switches its report format and
+can no longer be read; a restart then prints `is stuck from an earlier session`. Unplug the pad and plug it back
+in while `keybitdo` is running. Run only one instance at a time, since two fight over the pad.
+
+## Watching what the pad does
+
+Two terminals give a live view while you plug and unplug:
+
+```sh
+swift run keybitdo probe      # terminal 1: claim the pad and print every button, hat and stick change
+scripts/usb-watch.sh          # terminal 2: print USB devices appearing (+) and disappearing (-)
+```
+
+In terminal 2, `2DC8:3106 "8BitDo Pro 2"` is Xbox mode, which is what you want to see and keep.
+`057E:2009 "Pro Controller"` means nothing claimed the pad in time and it fell back to Switch mode;
+it will disconnect a second later. Start `probe` first, then plug the pad in.
+
+To keep a timestamped record, e.g. for a bug report:
+
+```sh
+swift run keybitdo probe 2>&1 | while IFS= read -r l; do echo "$(date +%T) $l"; done | tee probe.log
+```
+
+## Keymap
+
+```json
+{ "deadzone": 0.5,
+  "map": { "south": "space", "lb": "cmd+tab", "hat_left": "ctrl+left" } }
+```
+
+Holding a button holds the shortcut. Ctrl-C or unplugging the pad releases every held key.
+
+**Virtual button names**
+- Xbox mode (default): `south`, `east`, `west`, `north`, `lb`, `rb`, `ls`, `rs`, `start`, `select`, `home`,
+  and the triggers `lt`/`rt`, which count as pressed past `deadzone`.
+- DInput mode (hold B at plug-in): `button_N`, the HID button number as shown by `probe`.
+- `hat_up`, `hat_down`, `hat_left`, `hat_right`: the d-pad. Diagonals press two.
+- `axis_<x|y|rx|ry>_<pos|neg>`: sticks past `deadzone` (0–1), with hysteresis.
+  In DInput mode the triggers are axes that rest at -1, so map their `_pos` side (e.g. `axis_rz_pos`).
+
+**Shortcut strings** are case-insensitive keys joined with `+`, using at most one non-modifier key.
+- Modifiers: `cmd`/`command`, `shift`, `ctrl`/`control`, `opt`/`option`/`alt`, `fn`.
+  A modifier on its own (`"shift"`) holds that modifier.
+- Keys: `a`–`z`, `0`–`9`, `space`, `return`/`enter`, `tab`, `esc`/`escape`,
+  `delete`/`backspace`, `forwarddelete`, `left`, `right`, `up`, `down`, `home`, `end`,
+  `pageup`, `pagedown`, `f1`–`f12`, `minus`, `equal`, `leftbracket`, `rightbracket`,
+  `semicolon`, `quote`, `comma`, `period`, `slash`, `backslash`, `grave`.
