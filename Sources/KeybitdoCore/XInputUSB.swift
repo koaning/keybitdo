@@ -41,19 +41,12 @@ public enum XInputReport {
 
     /// D-pad bits (up 0x01, down 0x02, left 0x04, right 0x08) as a hat direction.
     static func hatDirection(_ bits: UInt8) -> Int? {
-        let up = bits & 0x01 != 0, down = bits & 0x02 != 0
-        let left = bits & 0x04 != 0, right = bits & 0x08 != 0
-        switch (up, right, down, left) {
-        case (true, false, false, false): return 0
-        case (true, true, false, false): return 1
-        case (false, true, false, false): return 2
-        case (false, true, true, false): return 3
-        case (false, false, true, false): return 4
-        case (false, false, true, true): return 5
-        case (false, false, false, true): return 6
-        case (true, false, false, true): return 7
-        default: return nil
-        }
+        Mapper.hatDirection(
+            up: bits & 0x01 != 0,
+            right: bits & 0x08 != 0,
+            down: bits & 0x02 != 0,
+            left: bits & 0x04 != 0
+        )
     }
 
     private static func int16(_ bytes: [UInt8], _ offset: Int) -> Int16 {
@@ -69,19 +62,27 @@ public enum XInputReport {
 /// would send, and reads the interrupt endpoint.
 public final class XInputUSB {
     public typealias EventHandler = (InputEvent, String) -> Void
+    public typealias DeviceChangeHandler = (String, Bool) -> Void
 
     private let vendorID: Int?
     private let onEvent: EventHandler
     private let onRemove: () -> Void
+    private let onDeviceChange: DeviceChangeHandler?
     private var port: IONotificationPortRef?
     private var iterator: io_iterator_t = 0
     /// Open device/interface objects, kept alive while the pad is connected.
     private var claimed: [ObjectIdentifier: (device: IOUSBHostDevice, interface: IOUSBHostInterface)] = [:]
 
-    public init(vendorID: Int?, onEvent: @escaping EventHandler, onRemove: @escaping () -> Void) {
+    public init(
+        vendorID: Int?,
+        onEvent: @escaping EventHandler,
+        onRemove: @escaping () -> Void,
+        onDeviceChange: DeviceChangeHandler? = nil
+    ) {
         self.vendorID = vendorID
         self.onEvent = onEvent
         self.onRemove = onRemove
+        self.onDeviceChange = onDeviceChange
     }
 
     /// Watches for XInput devices (USB device class FF/FF/FF) on the current run loop.
@@ -145,7 +146,9 @@ public final class XInputUSB {
             }
             let key = ObjectIdentifier(device)
             claimed[key] = (device, interface)
-            print("connected: \(name) (Xbox mode)")
+            let description = "\(name) (Xbox mode)"
+            print("connected: \(description)")
+            onDeviceChange?(description, true)
             Thread.detachNewThread { [weak self] in self?.read(inPipe, key: key, name: name) }
         } catch {
             print("could not claim \(name): \(error.localizedDescription)")
@@ -204,8 +207,9 @@ public final class XInputUSB {
             guard let (device, interface) = self.claimed.removeValue(forKey: key) else { return }
             interface.destroy()
             device.destroy()
+            let description = "\(name) (Xbox mode)"
             if received {
-                print("disconnected: \(name) (Xbox mode)" + (failure.map { ": \($0.localizedDescription) (\(ioReturnHex($0)))" } ?? ""))
+                print("disconnected: \(description)" + (failure.map { ": \($0.localizedDescription) (\(ioReturnHex($0)))" } ?? ""))
             } else {
                 // The pad flips its report format about a second after nobody polls its
                 // interrupt endpoint (e.g. after keybitdo was stopped). Its IN packets then
@@ -214,6 +218,7 @@ public final class XInputUSB {
                 print("\(name) is stuck from an earlier session" + (failure.map { " (\(ioReturnHex($0)))" } ?? "")
                       + ": unplug it and plug it back in while keybitdo keeps running")
             }
+            self.onDeviceChange?(description, false)
             self.onRemove()
         }
     }

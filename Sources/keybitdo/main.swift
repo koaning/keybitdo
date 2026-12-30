@@ -1,21 +1,20 @@
+import AppKit
 import Foundation
 import KeybitdoCore
 
 let usage = """
-usage: keybitdo probe [--any]
+usage: keybitdo ui [--config keymap.json] [--any]
+       keybitdo probe [--any]
        keybitdo run [--config keymap.json] [--any]
 
+  ui      open the visual configuration window to map buttons and save/load JSON keymaps
   probe   print every button/hat/axis change so you can find the names to map
   run     send the key or shortcut configured for each virtual button
 
   --config  path to the JSON keymap (default: keymap.json)
-  --any     match any gamepad/joystick/Xbox-style pad, not just 8BitDo (VID 0x2DC8)
+  --any     match any USB/HID gamepad, joystick, or Xbox-style pad, not just 8BitDo (VID 0x2DC8)
+            (Bluetooth controllers supported by macOS GameController are always matched)
 """
-
-struct Config: Decodable {
-    var deadzone: Double?
-    var map: [String: String]
-}
 
 func fail(_ message: String) -> Never {
     FileHandle.standardError.write(Data("error: \(message)\n".utf8))
@@ -32,21 +31,29 @@ guard let command = arguments.first, !["-h", "--help", "help"].contains(command)
 }
 arguments.removeFirst()
 
-var configPath = "keymap.json"
+var explicitConfigPath: String?
 var vendorID: Int? = eightBitDoVendorID
 while !arguments.isEmpty {
     switch arguments.removeFirst() {
     case "--any": vendorID = nil
     case "--config":
         guard !arguments.isEmpty else { fail("--config needs a path") }
-        configPath = arguments.removeFirst()
+        explicitConfigPath = arguments.removeFirst()
     case let other: fail("unknown argument '\(other)'\n\n\(usage)")
+    }
+}
+let configPath = explicitConfigPath ?? "keymap.json"
+
+if command == "ui" {
+    MainActor.assumeIsolated {
+        runUI(configPath: explicitConfigPath, vendorID: vendorID)
     }
 }
 
 // Kept alive for the lifetime of the run loop.
 var input: HIDInput?
 var xinput: XInputUSB?
+var gameController: GameControllerInput?
 var signalSource: DispatchSourceSignal?
 
 /// Calls `handler` on Ctrl-C, then exits.
@@ -55,6 +62,7 @@ func onInterrupt(_ handler: @escaping () -> Void) {
     let source = DispatchSource.makeSignalSource(signal: SIGINT, queue: .main)
     source.setEventHandler {
         handler()
+        gameController?.stop()
         xinput?.stop()
         exit(0)
     }
@@ -80,17 +88,15 @@ case "probe":
     }
     input = HIDInput(vendorID: vendorID, onEvent: printEvent, onRemove: { _ = mapper.releaseAll() })
     xinput = XInputUSB(vendorID: vendorID, onEvent: printEvent, onRemove: { _ = mapper.releaseAll() })
+    gameController = GameControllerInput(onEvent: printEvent, onRemove: { _ = mapper.releaseAll() })
     onInterrupt {}
 
 case "run":
-    guard let data = FileManager.default.contents(atPath: configPath) else {
-        fail("cannot read config '\(configPath)'")
-    }
-    let config: Config
+    let config: KeymapConfig
     do {
-        config = try JSONDecoder().decode(Config.self, from: data)
+        config = try KeymapConfig.load(from: configPath)
     } catch {
-        fail("invalid config '\(configPath)': \(error)")
+        fail("cannot load config '\(configPath)': \(error.localizedDescription)")
     }
 
     var shortcuts: [String: Shortcut] = [:]
@@ -126,6 +132,8 @@ case "run":
     xinput = XInputUSB(vendorID: vendorID,
                        onEvent: { event, _ in apply(mapper.handle(event)) },
                        onRemove: { apply(mapper.releaseAll()) })
+    gameController = GameControllerInput(onEvent: { event, _ in apply(mapper.handle(event)) },
+                                         onRemove: { apply(mapper.releaseAll()) })
     onInterrupt { apply(mapper.releaseAll()) }
     print("loaded \(shortcuts.count) mappings from \(configPath)")
 
@@ -133,11 +141,17 @@ default:
     fail("unknown command '\(command)'\n\n\(usage)")
 }
 
+// Headless NSApplication so macOS GameController delivers connect/disconnect notifications
+// and input events in a CLI process without showing a Dock icon or stealing focus.
+let app = NSApplication.shared
+app.setActivationPolicy(.prohibited)
+
 do {
     try input?.start()
 } catch {
     fail("\(error.localizedDescription)")
 }
 xinput?.start()
-print("waiting for \(vendorID == nil ? "any gamepad" : "8BitDo pad"); plug it in after starting keybitdo. Ctrl-C to quit")
-CFRunLoopRun()
+gameController?.start()
+print("waiting for \(vendorID == nil ? "any gamepad" : "8BitDo or Bluetooth gamepad") (plug in USB after starting, or connect via Bluetooth). Ctrl-C to quit")
+app.run()

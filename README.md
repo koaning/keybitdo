@@ -1,10 +1,30 @@
 # keybitdo
 
-Turn an **8BitDo Pro 2 Wired** (USB `2DC8:3106`) into a macOS shortcut pad: each button sends a key or a
-shortcut such as `cmd+shift+4` or `ctrl+left`. Native Swift, no dependencies
-(IOKit `IOHIDManager` and `IOUSBHost` for input, `CGEvent` for output).
+Turn an **8BitDo** gamepad (over **Bluetooth** or **USB**, such as the 8BitDo Pro 2) into a macOS shortcut
+pad: each button sends a key or a shortcut such as `cmd+shift+4` or `ctrl+left`. Native Swift, no dependencies
+(`GameController`, IOKit `IOHIDManager`, and `IOUSBHost` for input; `CGEvent` for output; SwiftUI for the configurator).
 
-## Why the pad disconnects on a Mac
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshot-dark.png">
+  <img alt="keybitdo macOS configuration UI" src="docs/screenshot-light.png">
+</picture>
+
+See [docs/index.html](docs/index.html) for a standalone overview page.
+
+## Bluetooth
+
+Pair the controller in **System Settings → Bluetooth**, then start `keybitdo probe` or `keybitdo run`.
+You can connect the pad before or after starting `keybitdo`, and it keeps listening while running in the background.
+
+- **Apple / macOS mode (A-mode / DualShock 4), Switch mode (S-mode), Xbox mode (X-mode), or native macOS 8BitDo mode:**
+  read through Apple's `GameController` framework. Every button uses the exact same semantic names as wired
+  Xbox mode (`south`, `east`, `west`, `north`, `lb`, `rb`, `lt`, `rt`, `ls`, `rs`, `start`, `select`, `home`,
+  `hat_*`, `axis_*`), so one `keymap.json` works across both USB and Bluetooth.
+- **D-Input / BLE mode:** read through `IOHIDManager` (devices already handled by `GameController` are skipped
+  automatically so inputs are never duplicated). Check `probe` for button numbers (`button_N`); Bluetooth
+  Simulation triggers map to `lt`/`rt` and Consumer Home/Back buttons map to `home`/`select`.
+
+## Wired USB: why the Pro 2 Wired disconnects on a Mac
 
 Plugged in normally, the pad speaks XInput (the Xbox 360 wired protocol). macOS has no driver for it,
 so nothing answers. After about a second the pad falls back to Nintendo Switch Pro Controller mode,
@@ -22,20 +42,22 @@ DInput mode as a plain HID gamepad, which `keybitdo` also reads (button names di
 ## Setup
 
 1. Build: `swift build` (run the tests with `swift test`).
-2. Start the probe, then plug the pad in:
+2. **Configure with the UI** (recommended):
    ```sh
-   swift run keybitdo probe
+   swift run keybitdo ui
    ```
-   You should see `connected: 8BitDo Pro 2 (Xbox mode)`. Every press prints the raw value and the
-   virtual name, e.g. `xinput  south down  -> south down`.
-3. Copy `keymap.example.json` to `keymap.json`, then edit it:
+   - Press any button on your controller (or click it in the diagram) to select it, click **Record Shortcut**, and press the key combo on your keyboard (or type it directly).
+   - Use **Open…** (`⌘O`), **Save** (`⌘S`), and **Save As…** (`⇧⌘S`) to load or save JSON keymaps (pass `--config path/to/keymap.json` to open a specific file on launch).
+   - Switch between **Configure** (buttons select controls without firing shortcuts) and **Active** (live shortcut output) right from the toolbar.
+3. Or use the CLI directly:
    ```sh
-   swift run keybitdo run --config keymap.json
+   swift run keybitdo probe                      # print raw inputs & virtual names
+   swift run keybitdo run --config keymap.json   # run headless with a JSON keymap
    ```
-4. **Grant Accessibility.** The first run opens the system prompt. Enable the terminal app you run it from
-   under System Settings → Privacy & Security → Accessibility, then restart `keybitdo`.
+4. **Grant Accessibility.** Enable the terminal app you run it from under System Settings → Privacy & Security → Accessibility (the UI also shows a **Grant Access** button if permission is missing), then restart `keybitdo`.
 
-Add `--any` to either command to match any gamepad or joystick, not only 8BitDo devices (VID `0x2DC8`).
+Add `--any` to either command to match any USB/HID gamepad or joystick, not only 8BitDo devices (VID `0x2DC8`).
+Bluetooth controllers recognized by macOS `GameController` are always matched.
 
 **Keep `keybitdo` running.** About a second after nothing polls the pad it switches its report format and
 can no longer be read; a restart then prints `is stuck from an earlier session`. Unplug the pad and plug it back
@@ -70,9 +92,9 @@ swift run keybitdo probe 2>&1 | while IFS= read -r l; do echo "$(date +%T) $l"; 
 Holding a button holds the shortcut. Ctrl-C or unplugging the pad releases every held key.
 
 **Virtual button names**
-- Xbox mode (default): `south`, `east`, `west`, `north`, `lb`, `rb`, `ls`, `rs`, `start`, `select`, `home`,
-  and the triggers `lt`/`rt`, which count as pressed past `deadzone`.
-- DInput mode (hold B at plug-in): `button_N`, the HID button number as shown by `probe`.
+- Bluetooth (`GameController`) & wired Xbox mode: `south`, `east`, `west`, `north`, `lb`, `rb`, `ls`, `rs`,
+  `start`, `select`, `home`, and the triggers `lt`/`rt`, which count as pressed past `deadzone`.
+- DInput mode (Bluetooth D-Input / BLE, or hold B at USB plug-in): `button_N`, the HID button number as shown by `probe`.
 - `hat_up`, `hat_down`, `hat_left`, `hat_right`: the d-pad. Diagonals press two.
 - `axis_<x|y|rx|ry>_<pos|neg>`: sticks past `deadzone` (0–1), with hysteresis.
   In DInput mode the triggers are axes that rest at -1, so map their `_pos` side (e.g. `axis_rz_pos`).

@@ -106,6 +106,74 @@ let keyCodes: [String: CGKeyCode] = {
     return table.mapValues { CGKeyCode($0) }
 }()
 
+/// Canonical name for each supported virtual key code (excluding aliases like `enter` / `escape`).
+private let canonicalKeyNames: [CGKeyCode: String] = {
+    let aliases: Set<String> = ["enter", "escape", "backspace"]
+    var result: [CGKeyCode: String] = [:]
+    for (name, code) in keyCodes where !aliases.contains(name) {
+        result[code] = name
+    }
+    return result
+}()
+
+/// Key codes for which macOS automatically sets `.function` in `NSEvent.modifierFlags`.
+public let implicitFunctionKeyCodes: Set<CGKeyCode> = [
+    CGKeyCode(kVK_LeftArrow), CGKeyCode(kVK_RightArrow), CGKeyCode(kVK_UpArrow), CGKeyCode(kVK_DownArrow),
+    CGKeyCode(kVK_Home), CGKeyCode(kVK_End), CGKeyCode(kVK_PageUp), CGKeyCode(kVK_PageDown),
+    CGKeyCode(kVK_ForwardDelete),
+    CGKeyCode(kVK_F1), CGKeyCode(kVK_F2), CGKeyCode(kVK_F3), CGKeyCode(kVK_F4),
+    CGKeyCode(kVK_F5), CGKeyCode(kVK_F6), CGKeyCode(kVK_F7), CGKeyCode(kVK_F8),
+    CGKeyCode(kVK_F9), CGKeyCode(kVK_F10), CGKeyCode(kVK_F11), CGKeyCode(kVK_F12),
+]
+
+/// Returns the canonical shortcut key name for a macOS virtual key code, if supported.
+public func keyName(for keyCode: CGKeyCode) -> String? {
+    canonicalKeyNames[keyCode]
+}
+
+/// Formats a virtual key code and modifier list as a canonical shortcut string (e.g. `cmd+shift+4`).
+public func formatShortcut(keyCode: CGKeyCode, modifiers: [Modifier]) -> String? {
+    guard let key = keyName(for: keyCode) else { return nil }
+    let filtered = implicitFunctionKeyCodes.contains(keyCode) ? modifiers.filter { $0 != .fn } : modifiers
+    let ordered = Modifier.allCases.filter { filtered.contains($0) }
+    return (ordered.map(\.rawValue) + [key]).joined(separator: "+")
+}
+
+/// Formats a modifier-only shortcut (e.g. `shift` or `cmd+shift`).
+public func formatModifierOnlyShortcut(_ modifiers: [Modifier]) -> String? {
+    let ordered = Modifier.allCases.filter { modifiers.contains($0) }
+    guard !ordered.isEmpty else { return nil }
+    return ordered.map(\.rawValue).joined(separator: "+")
+}
+
+/// Formats a shortcut string into macOS keycap glyphs for UI display (e.g. `cmd+shift+4` → `⌘⇧4`).
+public func shortcutDisplayLabel(_ string: String) -> String {
+    let modifierSymbols: [String: String] = [
+        "cmd": "⌘", "command": "⌘",
+        "shift": "⇧",
+        "ctrl": "⌃", "control": "⌃",
+        "opt": "⌥", "option": "⌥", "alt": "⌥",
+        "fn": "fn",
+    ]
+    let keySymbols: [String: String] = [
+        "space": "Space", "return": "↩", "enter": "↩", "tab": "⇥",
+        "esc": "⎋", "escape": "⎋", "delete": "⌫", "backspace": "⌫", "forwarddelete": "⌦",
+        "left": "←", "right": "→", "up": "↑", "down": "↓",
+        "home": "↖", "end": "↘", "pageup": "⇞", "pagedown": "⇟",
+        "minus": "-", "equal": "=", "leftbracket": "[", "rightbracket": "]",
+        "semicolon": ";", "quote": "'", "comma": ",", "period": ".",
+        "slash": "/", "backslash": "\\", "grave": "`",
+    ]
+    let parts = string.lowercased().split(separator: "+").map { $0.trimmingCharacters(in: .whitespaces) }
+    guard !parts.isEmpty else { return string }
+    let rendered = parts.map { part -> String in
+        if let sym = modifierSymbols[part] { return sym }
+        if let sym = keySymbols[part] { return sym }
+        return part.uppercased()
+    }
+    return rendered.joined()
+}
+
 /// Posts shortcuts as real key events. Requires the Accessibility permission.
 public final class KeyPoster {
     private let source = CGEventSource(stateID: .hidSystemState)
@@ -137,6 +205,11 @@ public final class KeyPoster {
         event.flags = flags
         event.post(tap: .cghidEventTap)
     }
+}
+
+/// Returns whether the process currently has Accessibility permission without prompting.
+public func isAccessibilityTrusted() -> Bool {
+    AXIsProcessTrusted()
 }
 
 /// Returns whether the process may post events, showing the system prompt if not.
