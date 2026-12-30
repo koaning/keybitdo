@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>keybitdo — Turn an 8BitDo gamepad into a macOS shortcut pad</title>
+  <link rel="icon" type="image/png" href="icon.png">
+  <style>
+    :root {
+      --bg: #fafaf9;
+      --surface: #ffffff;
+      --surface-subtle: #f3f2ef;
+      --text: #171717;
+      --text-muted: #5c5b57;
+      --border: rgb(0 0 0 / 0.09);
+      --img-outline: rgb(0 0 0 / 0.10);
+      --code-bg: #f1f0ec;
+      --kbd-bg: #ffffff;
+      --kbd-shadow: 0 1px 0 rgb(0 0 0 / 0.12), 0 0 0 1px rgb(0 0 0 / 0.10);
+      --card-shadow:
+        0 0 0 1px rgb(0 0 0 / 0.05),
+        0 2px 6px rgb(0 0 0 / 0.04),
+        0 12px 32px -8px rgb(0 0 0 / 0.08);
+      --accent: #0a66ff;
+      --syn-key: #0550ae;
+      --syn-string: #116329;
+      --syn-number: #953800;
+      --syn-cmd: #8250df;
+      --syn-flag: #0550ae;
+      --syn-comment: #6e7781;
+      --syn-punct: #6e7781;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #111113;
+        --surface: #18181b;
+        --surface-subtle: #1f1f23;
+        --text: #f4f4f5;
+        --text-muted: #a1a1aa;
+        --border: rgb(255 255 255 / 0.09);
+        --img-outline: rgb(255 255 255 / 0.10);
+        --code-bg: #1c1c20;
+        --kbd-bg: #232328;
+        --kbd-shadow: 0 0 0 1px rgb(255 255 255 / 0.14);
+        --card-shadow: 0 0 0 1px rgb(255 255 255 / 0.09);
+        --accent: #3b82f6;
+        --syn-key: #79c0ff;
+        --syn-string: #7ee787;
+        --syn-number: #ffa657;
+        --syn-cmd: #d2a8ff;
+        --syn-flag: #79c0ff;
+        --syn-comment: #8b949e;
+        --syn-punct: #8b949e;
+      }
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      font-size: 15px;
+    }
+
+    main {
+      max-width: 860px;
+      margin: 0 auto;
+      padding: 56px 24px 88px;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      margin-bottom: 18px;
+    }
+
+    .app-icon {
+      width: 56px;
+      height: 56px;
+      border-radius: 13px;
+      flex-shrink: 0;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 28px;
+      font-weight: 650;
+      letter-spacing: -0.025em;
+      line-height: 1.15;
+    }
+
+    .subtitle {
+      margin: 4px 0 0;
+      color: var(--text-muted);
+      font-size: 15.5px;
+    }
+
+    .meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin: 0 0 28px;
+      font-size: 12.5px;
+      color: var(--text-muted);
+    }
+
+    .pill {
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+    }
+
+    .screenshot-frame {
+      margin: 0 0 48px;
+      border-radius: 12px;
+      overflow: hidden;
+      box-shadow: var(--card-shadow);
+      background: var(--surface);
+    }
+
+    .screenshot-frame img {
+      display: block;
+      width: 100%;
+      height: auto;
+      outline: 1px solid var(--img-outline);
+      outline-offset: -1px;
+    }
+
+    h2 {
+      margin: 40px 0 12px;
+      font-size: 18px;
+      font-weight: 600;
+      letter-spacing: -0.015em;
+    }
+
+    p {
+      margin: 0 0 14px;
+      color: var(--text-muted);
+    }
+
+    p strong, li strong {
+      color: var(--text);
+      font-weight: 560;
+    }
+
+    .steps {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+      margin: 16px 0 32px;
+    }
+
+    @media (max-width: 700px) {
+      .steps { grid-template-columns: 1fr; }
+    }
+
+    .step {
+      padding: 16px;
+      border-radius: 12px;
+      background: var(--surface);
+      box-shadow: var(--card-shadow);
+    }
+
+    .step-num {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+
+    .step h3 {
+      margin: 0 0 6px;
+      font-size: 14.5px;
+      font-weight: 600;
+    }
+
+    .step p {
+      margin: 0;
+      font-size: 13.5px;
+      line-height: 1.5;
+    }
+
+    .code-wrap {
+      position: relative;
+      margin: 12px 0 20px;
+    }
+
+    .code-wrap pre {
+      margin: 0;
+    }
+
+    .code-lang {
+      position: absolute;
+      top: 10px;
+      right: 12px;
+      font-family: ui-monospace, "SF Mono", Menlo, monospace;
+      font-size: 11px;
+      color: var(--syn-comment);
+      user-select: none;
+      pointer-events: none;
+    }
+
+    .tok-key { color: var(--syn-key); }
+    .tok-str { color: var(--syn-string); }
+    .tok-num { color: var(--syn-number); }
+    .tok-cmd { color: var(--syn-cmd); }
+    .tok-flag { color: var(--syn-flag); }
+    .tok-com { color: var(--syn-comment); }
+    .tok-punc { color: var(--syn-punct); }
+
+    pre {
+      margin: 12px 0 20px;
+      padding: 14px 16px;
+      border-radius: 10px;
+      background: var(--code-bg);
+      border: 1px solid var(--border);
+      overflow-x: auto;
+      font-family: ui-monospace, "SF Mono", Menlo, monospace;
+      font-size: 13px;
+      line-height: 1.55;
+      color: var(--text);
+    }
+
+    code {
+      font-family: ui-monospace, "SF Mono", Menlo, monospace;
+      font-size: 0.9em;
+      background: var(--code-bg);
+      padding: 1.5px 5px;
+      border-radius: 5px;
+      color: var(--text);
+    }
+
+    pre code {
+      background: none;
+      padding: 0;
+      font-size: inherit;
+    }
+
+    kbd {
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+      font-size: 11.5px;
+      font-weight: 500;
+      padding: 1.5px 5.5px;
+      border-radius: 5px;
+      background: var(--kbd-bg);
+      box-shadow: var(--kbd-shadow);
+      color: var(--text);
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+      margin-top: 12px;
+    }
+
+    @media (max-width: 700px) {
+      .grid-2 { grid-template-columns: 1fr; }
+    }
+
+    ul {
+      margin: 8px 0 16px;
+      padding-left: 18px;
+      color: var(--text-muted);
+    }
+
+    li { margin-bottom: 6px; }
+
+    footer {
+      margin-top: 56px;
+      padding-top: 20px;
+      border-top: 0.5px solid var(--border);
+      font-size: 13px;
+      color: var(--text-muted);
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    a {
+      color: var(--accent);
+      text-decoration: none;
+    }
+    a:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <img class="app-icon" src="icon.png" alt="keybitdo app icon">
+      <div>
+        <h1>keybitdo</h1>
+        <p class="subtitle">Turn an 8BitDo Pro 2 into a native macOS shortcut pad over Bluetooth or USB.</p>
+      </div>
+    </header>
+
+    <div class="meta">
+      <span class="pill">macOS 13+</span>
+      <span class="pill">Native Swift · Zero dependencies</span>
+      <span class="pill">Bluetooth &amp; Wired USB</span>
+      <span class="pill">JSON keymaps</span>
+    </div>
+
+    <figure class="screenshot-frame">
+      <picture>
+        <source srcset="screenshot-dark.png" media="(prefers-color-scheme: dark)">
+        <img src="screenshot-light.png" alt="keybitdo macOS configuration UI showing an 8BitDo Pro 2 controller with mapped keyboard shortcuts">
+      </picture>
+    </figure>
+
+    <h2>How it works</h2>
+    <div class="steps">
+      <div class="step">
+        <span class="step-num">01 · Connect</span>
+        <h3>Bluetooth or USB</h3>
+        <p>Pair your 8BitDo in <strong>System Settings → Bluetooth</strong> (Switch, Apple/DualShock 4, Xbox, or D-Input mode), or plug in a wired Pro 2 after starting <code>keybitdo</code>.</p>
+      </div>
+      <div class="step">
+        <span class="step-num">02 · Map</span>
+        <h3>Press, record, save</h3>
+        <p>Open <code>keybitdo ui</code>, click a button on the pad (or press it physically), click the recorder box and press any macOS shortcut, then save to JSON with <kbd>⌘S</kbd>.</p>
+      </div>
+      <div class="step">
+        <span class="step-num">03 · Trigger</span>
+        <h3>Send real keystrokes</h3>
+        <p>Switch the toolbar to <strong>Active</strong> (or run headless via <code>keybitdo run</code>). Holding a button holds the shortcut; releasing or disconnecting releases every key.</p>
+      </div>
+    </div>
+
+    <h2>Quick start</h2>
+    <div class="code-wrap">
+      <span class="code-lang">sh</span>
+      <pre><code><span class="tok-cmd">swift</span> run keybitdo ui                          <span class="tok-com"># visual configurator (Open/Save JSON)</span>
+<span class="tok-cmd">swift</span> run keybitdo run <span class="tok-flag">--config</span> <span class="tok-str">keymap.json</span>    <span class="tok-com"># headless shortcut runner</span>
+<span class="tok-cmd">swift</span> run keybitdo probe                       <span class="tok-com"># print raw button/hat/axis events</span></code></pre>
+    </div>
+    <p>
+      On first run, grant <strong>Accessibility</strong> permission to your terminal under
+      <strong>System Settings → Privacy &amp; Security → Accessibility</strong> so macOS allows posting <code>CGEvent</code> keystrokes to other apps.
+    </p>
+
+    <h2>Keymap JSON</h2>
+    <div class="grid-2">
+      <div class="code-wrap">
+        <span class="code-lang">json</span>
+        <pre><code><span class="tok-punc">{</span>
+  <span class="tok-key">"deadzone"</span><span class="tok-punc">:</span> <span class="tok-num">0.5</span><span class="tok-punc">,</span>
+  <span class="tok-key">"map"</span><span class="tok-punc">:</span> <span class="tok-punc">{</span>
+    <span class="tok-key">"south"</span><span class="tok-punc">:</span> <span class="tok-str">"space"</span><span class="tok-punc">,</span>
+    <span class="tok-key">"east"</span><span class="tok-punc">:</span> <span class="tok-str">"return"</span><span class="tok-punc">,</span>
+    <span class="tok-key">"lb"</span><span class="tok-punc">:</span> <span class="tok-str">"cmd+tab"</span><span class="tok-punc">,</span>
+    <span class="tok-key">"start"</span><span class="tok-punc">:</span> <span class="tok-str">"cmd+shift+4"</span><span class="tok-punc">,</span>
+    <span class="tok-key">"hat_left"</span><span class="tok-punc">:</span> <span class="tok-str">"ctrl+left"</span><span class="tok-punc">,</span>
+    <span class="tok-key">"hat_right"</span><span class="tok-punc">:</span> <span class="tok-str">"ctrl+right"</span><span class="tok-punc">,</span>
+    <span class="tok-key">"rt"</span><span class="tok-punc">:</span> <span class="tok-str">"shift"</span>
+  <span class="tok-punc">}</span>
+<span class="tok-punc">}</span></code></pre>
+      </div>
+      <div>
+        <p><strong>Virtual controls</strong></p>
+        <ul>
+          <li>Face buttons (physical position): <code>south</code>, <code>east</code>, <code>west</code>, <code>north</code></li>
+          <li>Shoulders &amp; triggers: <code>lb</code>, <code>rb</code>, <code>lt</code>, <code>rt</code></li>
+          <li>Center &amp; sticks: <code>start</code>, <code>select</code>, <code>share</code>, <code>home</code>, <code>ls</code>, <code>rs</code></li>
+          <li>D-pad: <code>hat_up</code>, <code>hat_down</code>, <code>hat_left</code>, <code>hat_right</code></li>
+          <li>Stick axes: <code>axis_&lt;x|y|rx|ry&gt;_&lt;pos|neg&gt;</code></li>
+        </ul>
+      </div>
+    </div>
+
+    <h2>Under the hood</h2>
+    <p>
+      <code>keybitdo</code> reads Bluetooth controllers through Apple's <code>GameController</code> framework
+      (normalizing Nintendo Switch face buttons to physical positions so one keymap works across Switch, DualShock 4, Xbox, and wired modes),
+      falls back to IOKit <code>IOHIDManager</code> for generic D-Input/BLE pads without duplicating events,
+      and claims wired 8BitDo XInput pads directly via <code>IOUSBHost</code> so macOS doesn't drop them off the USB bus.
+    </p>
+
+    <footer>
+      <span>keybitdo · native Swift macOS utility</span>
+      <span>Built with GameController, IOKit, IOUSBHost &amp; SwiftUI</span>
+    </footer>
+  </main>
+</body>
+</html>

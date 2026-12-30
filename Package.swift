@@ -8,6 +8,8 @@ let package = Package(
         .target(
             name: "KeybitdoCore",
             linkerSettings: [
+                .linkedFramework("AppKit"),
+                .linkedFramework("GameController"),
                 .linkedFramework("IOKit"),
                 .linkedFramework("IOUSBHost"),
                 .linkedFramework("ApplicationServices"),

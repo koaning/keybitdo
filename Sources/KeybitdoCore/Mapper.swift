@@ -27,7 +27,7 @@ public struct VirtualEvent: Equatable, CustomStringConvertible {
 
 /// Turns raw input events into virtual button transitions. Pure logic, no OS calls.
 public final class Mapper {
-    public let deadzone: Double
+    public var deadzone: Double
     /// Release threshold as a fraction of `deadzone`, so values hovering
     /// around the deadzone don't chatter.
     public let releaseFactor = 0.8
@@ -64,6 +64,22 @@ public final class Mapper {
         let events = pressed.sorted().map { VirtualEvent(name: $0, pressed: false) }
         pressed.removeAll()
         return events
+    }
+
+    /// Converts cardinal d-pad booleans into a hat direction 0...7 (clockwise from up),
+    /// or nil when centered or opposing directions are held.
+    public static func hatDirection(up: Bool, right: Bool, down: Bool, left: Bool) -> Int? {
+        switch (up, right, down, left) {
+        case (true, false, false, false): return 0
+        case (true, true, false, false): return 1
+        case (false, true, false, false): return 2
+        case (false, true, true, false): return 3
+        case (false, false, true, false): return 4
+        case (false, false, true, true): return 5
+        case (false, false, false, true): return 6
+        case (true, false, false, true): return 7
+        default: return nil
+        }
     }
 
     /// Directions active for a hat value; diagonals activate two.

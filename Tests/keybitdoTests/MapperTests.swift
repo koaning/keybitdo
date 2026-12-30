@@ -1,3 +1,4 @@
+import IOKit.hid
 @testable import KeybitdoCore
 import XCTest
 
@@ -48,5 +49,28 @@ final class MapperTests: XCTestCase {
         XCTAssertEqual(HIDInput.normalize(raw: 0, min: 0, max: 255), -1)
         XCTAssertEqual(HIDInput.normalize(raw: 255, min: 0, max: 255), 1)
         XCTAssertEqual(HIDInput.normalize(raw: 0, min: -32768, max: 32767), 0, accuracy: 0.001)
+        XCTAssertEqual(HIDInput.normalizeTrigger(raw: 0, min: 0, max: 1023), 0)
+        XCTAssertEqual(HIDInput.normalizeTrigger(raw: 1023, min: 0, max: 1023), 1)
+        XCTAssertEqual(HIDInput.normalizeTrigger(raw: 512, min: 0, max: 1024), 0.5)
+
+        // Simulation-page analog triggers (used by many Bluetooth/BLE gamepads)
+        XCTAssertEqual(
+            HIDInput.decode(page: kHIDPage_Simulation, usage: kHIDUsage_Sim_Brake, raw: 255, min: 0, max: 255),
+            .trigger("lt", 1)
+        )
+        XCTAssertEqual(
+            HIDInput.decode(page: kHIDPage_Simulation, usage: kHIDUsage_Sim_Accelerator, raw: 128, min: 0, max: 256),
+            .trigger("rt", 0.5)
+        )
+        // Consumer-page Home / Back buttons (used by Bluetooth D-Input/Android pads)
+        XCTAssertEqual(
+            HIDInput.decode(page: kHIDPage_Consumer, usage: kHIDUsage_Csmr_ACHome, raw: 1, min: 0, max: 1),
+            .namedButton("home", true)
+        )
+        XCTAssertEqual(
+            HIDInput.decode(page: kHIDPage_Consumer, usage: kHIDUsage_Csmr_ACBack, raw: 0, min: 0, max: 1),
+            .namedButton("select", false)
+        )
+        XCTAssertNil(HIDInput.decode(page: 0xFF00, usage: 0x01, raw: 1, min: 0, max: 1))
     }
 }
