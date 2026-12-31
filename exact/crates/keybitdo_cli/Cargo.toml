@@ -1,0 +1,8 @@
+[package]
+name = "keybitdo-cli"
+version = "0.1.0"
+edition = "2021"
+description = "Headless CLI (probe / run) for keybitdo on Linux/Ubuntu and macOS"
+
+[dependencies]
+keybitdo-engine = { path = "../keybitdo_engine" }

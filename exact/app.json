@@ -1,0 +1,31 @@
+{
+  "app": {
+    "id": "dev.keybitdo.app",
+    "name": "keybitdo",
+    "version": "0.1.0"
+  },
+  "name": "keybitdo",
+  "short_name": "keybitdo",
+  "description": "Turn an 8BitDo gamepad into a keyboard shortcut pad on Ubuntu, macOS, and the web.",
+  "packages": [
+    "local/controller"
+  ],
+  "host": {
+    "macos": {
+      "window": {
+        "width": 920,
+        "height": 600,
+        "minWidth": 880,
+        "minHeight": 540
+      }
+    }
+  },
+  "icons": [
+    {
+      "src": "assets/icon.png",
+      "sizes": "1024x1024",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

@@ -1,3 +1,8 @@
 .build/
 .swiftpm/
 keymap.json
+target/
+.exact/
+exact/target/
+exact/crates/*/target/
+exact/modules/*/rust/target/

@@ -1,0 +1,12 @@
+[package]
+name = "keybitdo-controller-module"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+path = "lib.rs"
+
+[dependencies]
+keybitdo-engine = { path = "../../../crates/keybitdo_engine" }
+
+[workspace]

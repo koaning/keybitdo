@@ -1,0 +1,64 @@
+test "Initial state loads starter keymap and selects south":
+  answer call "loadDefault" with {"path": "keymap.json", "deadzone": 0.5, "mappings": [{"control": "east", "shortcut": "return"}, {"control": "south", "shortcut": "space"}], "unsaved": true, "status": "Loaded starter mappings"}
+  answer events "pad" with [at 0 {"seq": 1, "platform": "linux", "devices": ["8BitDo Pro 2"], "pressed": [], "last": "", "lastSeq": 0, "lx": 0, "ly": 0, "rx": 0, "ry": 0, "lt": 0, "rt": 0, "trusted": true, "notice": ""}]
+  clock settle
+  expect text "connection-text" == "8BitDo Pro 2"
+  expect text "selected-id" == "south"
+  expect text "selected-title" == "South (Bottom Face)"
+  expect text "mappings-count" == "2"
+
+test "Clicking a controller button selects it and editing shortcut updates mappings":
+  answer call "loadDefault" with {"path": "keymap.json", "deadzone": 0.5, "mappings": [{"control": "south", "shortcut": "space"}], "unsaved": false, "status": "Loaded keymap.json"}
+  answer call "syncConfig" with true
+  answer events "pad" with [at 0 {"seq": 1, "platform": "linux", "devices": ["8BitDo Pro 2"], "pressed": [], "last": "", "lastSeq": 0, "lx": 0, "ly": 0, "rx": 0, "ry": 0, "lt": 0, "rt": 0, "trusted": true, "notice": ""}]
+  clock settle
+  tap "ctrl-north"
+  expect text "selected-id" == "north"
+  expect text "selected-title" == "North (Top Face)"
+  type "shortcut-input" "ctrl+left"
+  clock settle
+  expect text "mappings-count" == "2"
+  expect tree has "callout-north"
+  expect tree has "unsaved-indicator"
+
+test "Invalid shortcut displays a validation error":
+  answer call "loadDefault" with {"path": "keymap.json", "deadzone": 0.5, "mappings": [], "unsaved": false, "status": "Ready"}
+  answer events "pad" with [at 0 {"seq": 1, "platform": "linux", "devices": [], "pressed": [], "last": "", "lastSeq": 0, "lx": 0, "ly": 0, "rx": 0, "ry": 0, "lt": 0, "rt": 0, "trusted": true, "notice": ""}]
+  clock settle
+  type "shortcut-input" "cmd+notakey"
+  expect tree has "draft-error"
+
+test "Physical gamepad press in Configure mode selects that control even on repeat":
+  answer call "loadDefault" with {"path": "keymap.json", "deadzone": 0.5, "mappings": [{"control": "south", "shortcut": "space"}], "unsaved": false, "status": "Ready"}
+  answer events "pad" with [at 0 {"seq": 1, "platform": "macos", "devices": ["Pro Controller (Switch Pro Controller)"], "pressed": [], "last": "", "lastSeq": 0, "lx": 0, "ly": 0, "rx": 0, "ry": 0, "lt": 0, "rt": 0, "trusted": true, "notice": ""}, at 100 {"seq": 2, "platform": "macos", "devices": ["Pro Controller (Switch Pro Controller)"], "pressed": ["lb"], "last": "lb", "lastSeq": 1, "lx": 0, "ly": 0, "rx": 0, "ry": 0, "lt": 0, "rt": 0, "trusted": true, "notice": ""}, at 250 {"seq": 3, "platform": "macos", "devices": ["Pro Controller (Switch Pro Controller)"], "pressed": ["lb"], "last": "lb", "lastSeq": 2, "lx": 0, "ly": 0, "rx": 0, "ry": 0, "lt": 0, "rt": 0, "trusted": true, "notice": ""}]
+  clock +150
+  clock settle
+  expect text "selected-id" == "lb"
+  expect text "selected-title" == "Left Bumper"
+  tap "ctrl-north"
+  expect text "selected-id" == "north"
+  clock +150
+  clock settle
+  expect text "selected-id" == "lb"
+
+test "Switching between Configure and Active mode calls setMode":
+  answer call "loadDefault" with {"path": "keymap.json", "deadzone": 0.5, "mappings": [{"control": "south", "shortcut": "space"}], "unsaved": false, "status": "Ready"}
+  answer call "setMode" with true
+  answer call "syncConfig" with true
+  answer events "pad" with [at 0 {"seq": 1, "platform": "linux", "devices": ["8BitDo Pro 2"], "pressed": [], "last": "", "lastSeq": 0, "lx": 0, "ly": 0, "rx": 0, "ry": 0, "lt": 0, "rt": 0, "trusted": true, "notice": ""}]
+  clock settle
+  tap "mode-active"
+  clock settle
+  expect state isActive == true
+  expect sent setMode times == 1
+
+test "Saving keymap clears unsaved indicator":
+  answer call "loadDefault" with {"path": "keymap.json", "deadzone": 0.5, "mappings": [{"control": "south", "shortcut": "space"}], "unsaved": true, "status": "Starter"}
+  answer call "saveFile" with {"path": "keymap.json", "deadzone": 0.5, "mappings": [{"control": "south", "shortcut": "space"}], "unsaved": false, "status": "Saved keymap.json"}
+  answer events "pad" with [at 0 {"seq": 1, "platform": "linux", "devices": [], "pressed": [], "last": "", "lastSeq": 0, "lx": 0, "ly": 0, "rx": 0, "ry": 0, "lt": 0, "rt": 0, "trusted": true, "notice": ""}]
+  clock settle
+  expect tree has "unsaved-indicator"
+  tap "save-btn"
+  clock settle
+  expect tree missing "unsaved-indicator"
+  expect text "status-message" == "Saved keymap.json"
