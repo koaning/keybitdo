@@ -1,0 +1,38 @@
+type MappingEntry = {
+  control: string,
+  shortcut: string,
+}
+
+type KeymapPayload = {
+  path: string,
+  deadzone: number,
+  mappings: MappingEntry[],
+  unsaved: bool,
+  status: string,
+}
+
+type ControllerSnapshot = {
+  seq: number,
+  platform: string,
+  devices: string[],
+  pressed: string[],
+  last: string,
+  lastSeq: number,
+  lx: number,
+  ly: number,
+  rx: number,
+  ry: number,
+  lt: number,
+  rt: number,
+  trusted: bool,
+  notice: string,
+}
+
+module:
+  stream events(all: bool): ControllerSnapshot loss-tolerant(16)
+  read loadDefault() -> KeymapPayload
+  async setMode(active: bool) -> bool
+  async syncConfig(deadzone: number, pairs: string) -> bool
+  async loadFile(path: string) -> KeymapPayload
+  async saveFile(path: string, deadzone: number, pairs: string) -> KeymapPayload
+  async checkPermission() -> ControllerSnapshot

@@ -1,0 +1,36 @@
+forma keybitdo
+
+theme
+  AccentColor = light-dark(#1d63ed, #4d8eff)
+  surface.window = light-dark(#f7f7f5, #18181b)
+  surface.chrome = light-dark(#ffffff, #1f1f23)
+  surface.stage = light-dark(#f1f0ec, #141417)
+  surface.card = light-dark(#ffffff, #232329)
+  surface.pill = light-dark(#ecebe7, #2a2a32)
+  surface.selected = light-dark(#e6effe, #1e2d4d)
+  surface.banner-warn = light-dark(#fff6e6, #332614)
+  surface.banner-err = light-dark(#fdecec, #361a1d)
+  border.hairline = light-dark(#e2e0da, #2f2f38)
+  border.strong = light-dark(#cbc8c0, #42424f)
+  ink.primary = light-dark(#18181b, #f4f4f6)  pair=surface.window
+  ink.secondary = light-dark(#5c5b63, #a3a3b0)  pair=surface.window
+  ink.on-accent = #ffffff  scheme=fixed
+  ink.warn = light-dark(#9a5b00, #ffb84d)  pair=surface.banner-warn
+  ink.err = light-dark(#b42318, #ff7a70)  pair=surface.banner-err
+  ink.ok = light-dark(#17803d, #4ade80)
+  shell.body = light-dark(#dfddd6, #2b2c32)
+  shell.bezel = light-dark(#cbc9c1, #202127)
+  shell.groove = light-dark(#d8d6ce, #282930)
+  shell.stroke = light-dark(#b5b2a8, #444650)
+  shell.shoulder = light-dark(#cbc9c0, #34353e)
+  shell.dpad = light-dark(#242429, #18181c)
+  shell.well = light-dark(#c5c3ba, #141519)
+  shell.face-primary = light-dark(#962445, #3a3b45)
+  shell.face-secondary = light-dark(#44434d, #2f3039)
+  shell.stick = light-dark(#2e2f36, #1f2026)
+  radius.sm = 6px
+  radius.md = 8px
+  radius.lg = 12px
+  space.sm = 8px
+  space.md = 12px
+  space.lg = 16px

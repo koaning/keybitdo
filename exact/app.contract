@@ -1,0 +1,1211 @@
+use events, loadDefault, setMode, syncConfig, loadFile, saveFile, checkPermission, MappingEntry, KeymapPayload, ControllerSnapshot from "local/controller"
+
+fn controlTitle(id: string) -> string = (
+  id == "lt" ? "Left Trigger" :
+  id == "lb" ? "Left Bumper" :
+  id == "rb" ? "Right Bumper" :
+  id == "rt" ? "Right Trigger" :
+  id == "hat_up" ? "D-Pad Up" :
+  id == "hat_down" ? "D-Pad Down" :
+  id == "hat_left" ? "D-Pad Left" :
+  id == "hat_right" ? "D-Pad Right" :
+  id == "select" ? "Select / Minus" :
+  id == "home" ? "Home" :
+  id == "share" ? "Share / Capture" :
+  id == "start" ? "Start / Plus" :
+  id == "north" ? "North (Top Face)" :
+  id == "west" ? "West (Left Face)" :
+  id == "east" ? "East (Right Face)" :
+  id == "south" ? "South (Bottom Face)" :
+  id == "ls" ? "Left Stick Click" :
+  id == "rs" ? "Right Stick Click" :
+  id == "axis_y_neg" ? "Left Stick Up" :
+  id == "axis_y_pos" ? "Left Stick Down" :
+  id == "axis_x_neg" ? "Left Stick Left" :
+  id == "axis_x_pos" ? "Left Stick Right" :
+  id == "axis_ry_neg" ? "Right Stick Up" :
+  id == "axis_ry_pos" ? "Right Stick Down" :
+  id == "axis_rx_neg" ? "Right Stick Left" :
+  id == "axis_rx_pos" ? "Right Stick Right" :
+  id
+)
+
+fn isModifierToken(token: string) -> bool =
+  ["cmd", "command", "super", "meta", "win", "shift", "ctrl", "control", "opt", "option", "alt", "fn"].includes(token)
+
+fn isKeyToken(token: string) -> bool =
+  [
+    "a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m",
+    "n", "o", "p", "q", "r", "s", "t", "u", "v", "w", "x", "y", "z",
+    "0", "1", "2", "3", "4", "5", "6", "7", "8", "9",
+    "space", "return", "enter", "tab", "esc", "escape",
+    "delete", "backspace", "forwarddelete",
+    "left", "right", "up", "down", "home", "end", "pageup", "pagedown",
+    "f1", "f2", "f3", "f4", "f5", "f6", "f7", "f8", "f9", "f10", "f11", "f12",
+    "minus", "equal", "leftbracket", "rightbracket",
+    "semicolon", "quote", "comma", "period", "slash", "backslash", "grave"
+  ].includes(token)
+
+fn validateShortcut(raw: string) -> string = (
+  raw.trim() == "" ? "" :
+  raw.slice(0, 48).trim().split("+").some(p => p.trim() == "") ? "empty shortcut part" :
+  raw.slice(0, 48).trim().toLowerCase().split("+").some(p => !isModifierToken(p.trim()) && !isKeyToken(p.trim())) ? "unknown key in shortcut" :
+  raw.slice(0, 48).trim().toLowerCase().split("+").filter(p => isKeyToken(p.trim())).length > 1 ? "more than one non-modifier key" :
+  ""
+)
+
+fn renderToken(part: string) -> string = (
+  part == "cmd" || part == "command" || part == "super" || part == "meta" || part == "win" ? "⌘" :
+  part == "shift" ? "⇧" :
+  part == "ctrl" || part == "control" ? "⌃" :
+  part == "opt" || part == "option" || part == "alt" ? "⌥" :
+  part == "fn" ? "fn" :
+  part == "space" ? "Space" :
+  part == "return" || part == "enter" ? "↩" :
+  part == "tab" ? "⇥" :
+  part == "esc" || part == "escape" ? "⎋" :
+  part == "delete" || part == "backspace" ? "⌫" :
+  part == "forwarddelete" ? "⌦" :
+  part == "left" ? "←" :
+  part == "right" ? "→" :
+  part == "up" ? "↑" :
+  part == "down" ? "↓" :
+  part == "home" ? "↖" :
+  part == "end" ? "↘" :
+  part == "pageup" ? "⇞" :
+  part == "pagedown" ? "⇟" :
+  part == "minus" ? "-" :
+  part == "equal" ? "=" :
+  part == "leftbracket" ? "[" :
+  part == "rightbracket" ? "]" :
+  part == "semicolon" ? ";" :
+  part == "quote" ? "'" :
+  part == "comma" ? "," :
+  part == "period" ? "." :
+  part == "slash" ? "/" :
+  part == "backslash" ? "\\" :
+  part == "grave" ? "`" :
+  part.toUpperCase()
+)
+
+fn formatShortcutLabel(raw: string) -> string = (
+  raw.trim() == "" ? "" :
+  raw.slice(0, 48).trim().toLowerCase().split("+").map(p => renderToken(p.trim())).join("")
+)
+
+fn mapRecordedKey(key: string) -> string = (
+  key == " " ? "space" :
+  key == "Enter" ? "return" :
+  key == "Tab" ? "tab" :
+  key == "Escape" ? "esc" :
+  key == "Backspace" ? "delete" :
+  key == "Delete" ? "forwarddelete" :
+  key == "ArrowLeft" ? "left" :
+  key == "ArrowRight" ? "right" :
+  key == "ArrowUp" ? "up" :
+  key == "ArrowDown" ? "down" :
+  key == "Home" ? "home" :
+  key == "End" ? "end" :
+  key == "PageUp" ? "pageup" :
+  key == "PageDown" ? "pagedown" :
+  key == "-" ? "minus" :
+  key == "=" ? "equal" :
+  key == "[" ? "leftbracket" :
+  key == "]" ? "rightbracket" :
+  key == ";" ? "semicolon" :
+  key == "'" ? "quote" :
+  key == "," ? "comma" :
+  key == "." ? "period" :
+  key == "/" ? "slash" :
+  key == "\\" ? "backslash" :
+  key == "`" ? "grave" :
+  isKeyToken(key.toLowerCase()) ? key.toLowerCase() :
+  ""
+)
+
+fn buildRecordedShortcut(key: string, meta: bool, shift: bool, ctrl: bool, alt: bool) -> string = (
+  mapRecordedKey(key) == "" ? "" :
+  (
+    (meta ? ["cmd"] : [])
+    .concat(shift ? ["shift"] : [])
+    .concat(ctrl ? ["ctrl"] : [])
+    .concat(alt ? ["opt"] : [])
+    .concat([mapRecordedKey(key)])
+  ).join("+")
+)
+
+fn buildModifierOnlyShortcut(key: string, meta: bool, shift: bool, ctrl: bool, alt: bool) -> string = (
+  (meta || key == "Meta" ? ["cmd"] : [])
+  .concat(shift || key == "Shift" ? ["shift"] : [])
+  .concat(ctrl || key == "Control" ? ["ctrl"] : [])
+  .concat(alt || key == "Alt" ? ["opt"] : [])
+).join("+")
+
+fn lookupMapping(entries: MappingEntry[], control: string) -> string =
+  entries.slice(0, 128).find(e => e.control == control)?.shortcut ?? ""
+
+fn upsertMapping(entries: MappingEntry[], control: string, shortcut: string) -> MappingEntry[128] =
+  sortBy(
+    entries.slice(0, 127).filter(e => e.control != control).concat([MappingEntry(control=control, shortcut=shortcut)]),
+    e => e.control
+  ).slice(0, 128)
+
+fn removeMapping(entries: MappingEntry[], control: string) -> MappingEntry[128] =
+  entries.slice(0, 128).filter(e => e.control != control).slice(0, 128)
+
+fn serializeMappings(entries: MappingEntry[]) -> string =
+  entries.slice(0, 128).map(e => `${e.control}=${e.shortcut}`).join("\n")
+
+fn fileBasename(path: string) -> string =
+  path == "" ? "keymap.json" : (path.slice(0, 512).split("/").at(-1) ?? path)
+
+fn isPressed(list: string[], id: string) -> bool =
+  list.slice(0, 64).includes(id)
+
+fn starterMappings() -> MappingEntry[128] = [
+  MappingEntry(control="axis_x_neg", shortcut="left"),
+  MappingEntry(control="axis_x_pos", shortcut="right"),
+  MappingEntry(control="east", shortcut="return"),
+  MappingEntry(control="hat_down", shortcut="down"),
+  MappingEntry(control="hat_left", shortcut="ctrl+left"),
+  MappingEntry(control="hat_right", shortcut="ctrl+right"),
+  MappingEntry(control="hat_up", shortcut="up"),
+  MappingEntry(control="lb", shortcut="cmd+tab"),
+  MappingEntry(control="rt", shortcut="shift"),
+  MappingEntry(control="south", shortcut="space"),
+  MappingEntry(control="start", shortcut="cmd+shift+4")
+].slice(0, 128)
+
+component App:
+  state hydrated = false
+  state matchAny = true
+  state isActive = false
+  state isRecording = false
+  state selectedControl = "south"
+  state shortcutDraft = "space"
+  state draftError = ""
+  state deadzone = 0.5
+  state mappings: MappingEntry[128] = starterMappings()
+  state filePath = "keymap.json"
+  state pathDraft = "keymap.json"
+  state hasUnsaved = false
+  state statusMessage = "Ready — click any control or press it on your pad"
+  state errorMessage = ""
+  state lastHandledPressSeq = 0
+  state pendingModifier = ""
+  state showBanner = true
+
+  resource initial = loadDefault() as shape KeymapPayload else empty(path="keymap.json", deadzone=0.5, mappings=[], unsaved=true, status="Loaded starter mappings")
+  resource pad = events(all=matchAny) as shape ControllerSnapshot else empty(seq=0, platform="linux", devices=[], pressed=[], last="", lastSeq=0, lx=0, ly=0, rx=0, ry=0, lt=0, rt=0, trusted=true, notice="")
+
+  mutation modeSync as shape bool
+  mutation configSync as shape bool
+  mutation fileOp as shape KeymapPayload then onFileOpDone
+  mutation permCheck as shape ControllerSnapshot
+
+  derive selectedShortcut = lookupMapping(mappings, selectedControl)
+  derive connectedCount = pad.devices.length
+  derive primaryDevice = pad.devices.at(0) ?? ""
+  derive bannerVisible = showBanner && !pad.trusted && pad.notice != ""
+  derive platformBadge = pad.platform == "linux" ? "Ubuntu / Linux (evdev + uinput)" : (pad.platform == "macos" ? "macOS" : "Web Preview")
+
+  task hydrate when current(initial) key=initial.path:
+    change(applyInitial)
+
+  task syncPad when current(pad) key=pad.seq:
+    change(onPadSnapshot)
+
+  action applyInitial:
+    if !hydrated:
+      hydrated = true
+      filePath = initial.path
+      pathDraft = initial.path
+      deadzone = initial.deadzone
+      let bounded = initial.mappings.slice(0, 128)
+      mappings = sortBy(bounded, e => e.control).slice(0, 128)
+      hasUnsaved = initial.unsaved
+      statusMessage = initial.status
+      shortcutDraft = lookupMapping(bounded, selectedControl)
+      draftError = ""
+
+  action onPadSnapshot:
+    if !isActive && !isRecording && pad.last != "" && pad.lastSeq > lastHandledPressSeq:
+      lastHandledPressSeq = pad.lastSeq
+      selectedControl = pad.last
+      shortcutDraft = lookupMapping(mappings, pad.last)
+      draftError = ""
+
+  action selectControl(control: string):
+    isRecording = false
+    selectedControl = control
+    shortcutDraft = lookupMapping(mappings, control)
+    draftError = ""
+
+  action setConfigureMode:
+    isActive = false
+    send modeSync = setMode(active=false)
+    statusMessage = "Configure mode — pressing buttons selects them"
+
+  action setActiveMode:
+    isRecording = false
+    isActive = true
+    send modeSync = setMode(active=true)
+    send configSync = syncConfig(deadzone=deadzone, pairs=serializeMappings(mappings))
+    statusMessage = "Active mode — controller buttons send OS shortcuts"
+
+  action toggleRecording:
+    if isRecording:
+      isRecording = false
+      pendingModifier = ""
+      statusMessage = "Recording cancelled"
+    else:
+      isActive = false
+      send modeSync = setMode(active=false)
+      isRecording = true
+      pendingModifier = ""
+      draftError = ""
+      focus("app-root")
+      statusMessage = `Press any key or shortcut for ${selectedControl}…`
+
+  action cancelRecording:
+    isRecording = false
+    pendingModifier = ""
+    statusMessage = "Recording cancelled"
+
+  action handleRecordKey(key: string, event: KeyboardEvent):
+    if isRecording:
+      if key == "Shift" || key == "Control" || key == "Alt" || key == "Meta":
+        let mods = buildModifierOnlyShortcut(key, event.metaKey, event.shiftKey, event.ctrlKey, event.altKey)
+        if mods.length >= pendingModifier.length:
+          pendingModifier = mods
+        statusMessage = `Holding ${formatShortcutLabel(mods)} — press a key or release to map modifier…`
+      else:
+        let recorded = buildRecordedShortcut(key, event.metaKey, event.shiftKey, event.ctrlKey, event.altKey)
+        pendingModifier = ""
+        if recorded != "":
+          preventDefault()
+          isRecording = false
+          let next = upsertMapping(mappings, selectedControl, recorded)
+          mappings = next
+          shortcutDraft = recorded
+          draftError = ""
+          hasUnsaved = true
+          statusMessage = `Mapped ${selectedControl} → ${formatShortcutLabel(recorded)}`
+          send configSync = syncConfig(deadzone=deadzone, pairs=serializeMappings(next))
+        else:
+          draftError = `Unsupported key '${key}'`
+          isRecording = false
+
+  action handleRecordKeyUp(key: string, event: KeyboardEvent):
+    if isRecording && pendingModifier != "" && !event.metaKey && !event.shiftKey && !event.ctrlKey && !event.altKey:
+      let recorded = pendingModifier
+      pendingModifier = ""
+      isRecording = false
+      let next = upsertMapping(mappings, selectedControl, recorded)
+      mappings = next
+      shortcutDraft = recorded
+      draftError = ""
+      hasUnsaved = true
+      statusMessage = `Mapped ${selectedControl} → ${formatShortcutLabel(recorded)}`
+      send configSync = syncConfig(deadzone=deadzone, pairs=serializeMappings(next))
+
+  action handleDraftInput(value: string):
+    shortcutDraft = value
+    let trimmed = value.trim()
+    if trimmed == "":
+      let next = removeMapping(mappings, selectedControl)
+      mappings = next
+      draftError = ""
+      hasUnsaved = true
+      statusMessage = `Cleared ${selectedControl}`
+      send configSync = syncConfig(deadzone=deadzone, pairs=serializeMappings(next))
+    else:
+      let err = validateShortcut(trimmed)
+      if err == "":
+        let normalized = trimmed.toLowerCase()
+        let next = upsertMapping(mappings, selectedControl, normalized)
+        mappings = next
+        draftError = ""
+        hasUnsaved = true
+        statusMessage = `Mapped ${selectedControl} → ${formatShortcutLabel(normalized)}`
+        send configSync = syncConfig(deadzone=deadzone, pairs=serializeMappings(next))
+      else:
+        draftError = trimmed.endsWith("+") ? "" : err
+
+  action clearControl(control: string):
+    let next = removeMapping(mappings, control)
+    mappings = next
+    if control == selectedControl:
+      shortcutDraft = ""
+      draftError = ""
+    hasUnsaved = true
+    statusMessage = `Cleared ${control}`
+    send configSync = syncConfig(deadzone=deadzone, pairs=serializeMappings(next))
+
+  action changeDeadzone(value: number):
+    let rounded = round(value * 20) / 20
+    deadzone = rounded
+    hasUnsaved = true
+    send configSync = syncConfig(deadzone=rounded, pairs=serializeMappings(mappings))
+
+  action quickSave:
+    errorMessage = ""
+    send fileOp = saveFile(path=filePath, deadzone=deadzone, pairs=serializeMappings(mappings))
+
+  action openFileDialog:
+    pathDraft = filePath
+    showModal("file-dialog")
+
+  action editPathDraft(value: string):
+    pathDraft = value
+
+  action confirmLoadFile:
+    errorMessage = ""
+    close("file-dialog")
+    send fileOp = loadFile(path=pathDraft)
+
+  action confirmSaveFile:
+    errorMessage = ""
+    close("file-dialog")
+    send fileOp = saveFile(path=pathDraft, deadzone=deadzone, pairs=serializeMappings(mappings))
+
+  action closeFileDialog:
+    close("file-dialog")
+
+  action onFileOpDone:
+    match fileOp:
+      some(result):
+        filePath = result.path
+        pathDraft = result.path
+        deadzone = result.deadzone
+        let bounded = result.mappings.slice(0, 128)
+        mappings = sortBy(bounded, e => e.control).slice(0, 128)
+        hasUnsaved = result.unsaved
+        shortcutDraft = lookupMapping(bounded, selectedControl)
+        draftError = ""
+        errorMessage = ""
+        statusMessage = result.status
+      none:
+        errorMessage = "File operation failed"
+
+  action recheckPermission:
+    showBanner = true
+    send permCheck = checkPermission()
+    statusMessage = pad.platform == "macos" ? "Opened macOS Accessibility permission prompt" : "Rechecked input & uinput permissions"
+
+  action dismissError:
+    errorMessage = ""
+
+  action dismissBanner:
+    showBanner = false
+
+  view:
+    column id="app-root" width="100%" height="100%" background-color="surface.window" color="ink.primary" tabindex=0 keydown=handleRecordKey keyup=handleRecordKeyUp:
+      head title="keybitdo"
+
+      // Top Toolbar
+      row align-items="center" justify-content="space-between" padding="10px 16px" background-color="surface.chrome" border-bottom="1px solid border.hairline" gap=12:
+        row align-items="center" gap=8 padding="5px 10px" background-color="surface.pill" border="1px solid border.hairline" border-radius=999 testId="connection-pill":
+          box width=8
+            height=8
+            border-radius=999
+            background-color=(connectedCount > 0 ? "ink.ok" : "ink.secondary")
+          if connectedCount > 0:
+            text (connectedCount > 1 ? `${primaryDevice} +${connectedCount - 1}` : primaryDevice) font-size="max(12.5px, 0.7812rem)"
+              font-weight=500
+              testId="connection-text"
+          else:
+            text "Waiting for controller…" font-size="max(12.5px, 0.7812rem)"
+              color="ink.secondary"
+              testId="connection-text"
+
+        row align-items="center" gap=10:
+          // Mode segmented switcher
+          row padding=3 gap=2 background-color="surface.pill" border-radius="radius.md" border="1px solid border.hairline":
+            button "Configure" press=setConfigureMode
+              appearance="none"
+              padding="5px 12px"
+              border-radius="radius.sm"
+              font-size="max(12px, 0.75rem)"
+              font-weight=500
+              background-color=(!isActive ? "surface.chrome" : "transparent")
+              color=(!isActive ? "ink.primary" : "ink.secondary")
+              testId="mode-configure"
+            button "Active" press=setActiveMode
+              appearance="none"
+              padding="5px 12px"
+              border-radius="radius.sm"
+              font-size="max(12px, 0.75rem)"
+              font-weight=500
+              background-color=(isActive ? "AccentColor" : "transparent")
+              color=(isActive ? "ink.on-accent" : "ink.secondary")
+              testId="mode-active"
+
+          button "Open…" press=openFileDialog
+            appearance="none"
+            padding="5px 11px"
+            border-radius="radius.sm"
+            font-size="max(12px, 0.75rem)"
+            font-weight=500
+            background-color="surface.card"
+            color="ink.primary"
+            border="1px solid border.strong"
+            testId="open-dialog-btn"
+          button "Save" press=quickSave
+            appearance="none"
+            padding="5px 13px"
+            border-radius="radius.sm"
+            font-size="max(12px, 0.75rem)"
+            font-weight=600
+            background-color=(hasUnsaved ? "AccentColor" : "surface.pill")
+            color=(hasUnsaved ? "ink.on-accent" : "ink.secondary")
+            border=(hasUnsaved ? "1px solid AccentColor" : "1px solid border.hairline")
+            testId="save-btn"
+          button "Save As…" press=openFileDialog
+            appearance="none"
+            padding="5px 11px"
+            border-radius="radius.sm"
+            font-size="max(12px, 0.75rem)"
+            font-weight=500
+            background-color="surface.card"
+            color="ink.primary"
+            border="1px solid border.strong"
+            testId="save-as-btn"
+
+      // Permission notice banner (macOS Accessibility or Linux /dev/uinput)
+      if bannerVisible:
+        row align-items="center" justify-content="space-between" padding="8px 16px" background-color="surface.banner-warn" border-bottom="1px solid border.hairline" gap=10 testId="permission-banner":
+          text pad.notice font-size="max(12px, 0.75rem)" color="ink.warn" flex=1
+          row gap=6:
+            button (pad.platform == "macos" ? "Grant Access" : "Recheck") press=recheckPermission
+              appearance="none"
+              padding="4px 10px"
+              border-radius="radius.sm"
+              font-size="max(11.5px, 0.7188rem)"
+              font-weight=500
+              background-color="surface.card"
+              color="ink.primary"
+              border="1px solid border.strong"
+              testId="recheck-perm-btn"
+            button "Dismiss" press=dismissBanner
+              appearance="none"
+              padding="4px 8px"
+              border-radius="radius.sm"
+              font-size="max(11.5px, 0.7188rem)"
+              font-weight=500
+              background-color="transparent"
+              color="ink.warn"
+              testId="dismiss-perm-btn"
+
+      // Error banner (handles explicit errors plus every resource & mutation failure)
+      if errorMessage != "" || failed(fileOp) || failed(initial) || failed(pad) || failed(configSync) || failed(modeSync) || failed(permCheck):
+        row align-items="center" justify-content="space-between" padding="8px 16px" background-color="surface.banner-err" border-bottom="1px solid border.hairline" gap=10 testId="error-banner":
+          if failed(pad):
+            text "Controller stream disconnected" font-size="max(12px, 0.75rem)"
+              color="ink.err"
+              flex=1
+              testId="err-pad"
+          elif failed(initial):
+            text "Could not load default keymap" font-size="max(12px, 0.75rem)"
+              color="ink.err"
+              flex=1
+              testId="err-initial"
+          elif failed(modeSync):
+            text "Could not switch controller mode" font-size="max(12px, 0.75rem)"
+              color="ink.err"
+              flex=1
+              testId="err-mode"
+          elif failed(configSync):
+            text "Could not sync keymap to controller engine" font-size="max(12px, 0.75rem)"
+              color="ink.err"
+              flex=1
+              testId="err-sync"
+          elif failed(permCheck):
+            text "Could not check permissions" font-size="max(12px, 0.75rem)"
+              color="ink.err"
+              flex=1
+              testId="err-perm"
+          else:
+            text (errorMessage != "" ? errorMessage : "Could not load or save keymap file") font-size="max(12px, 0.75rem)"
+              color="ink.err"
+              flex=1
+              testId="err-file"
+          button "Dismiss" press=dismissError testId="dismiss-error-btn"
+
+      // Main Split Workspace: Left Controller Stage + Right Inspector
+      row flex=1 min-height=0 width="100%":
+        // Left Pane: Interactive 8BitDo Pro 2 Stage
+        column flex=1 align-items="center" justify-content="center" background-color="surface.stage" padding=16 gap=12 min-width=520:
+          box width=468 height=344 position="relative" testId="controller-stage":
+            // Authentic 8BitDo Pro 2 silhouette + recessed plates drawn with portable SVG primitives
+            svg width=468 height=344 viewBox="0 0 468 344":
+              // Sculpted L1 / R1 bumper arches tucked directly behind the shell's upper wings
+              path d="M 85 100 C 83 68 99 54 124 52 C 157 50 177 56 175 73 L 175 100 Z"
+                fill=(isPressed(pad.pressed, "lb") ? "AccentColor" : "shell.shoulder")
+                stroke=(selectedControl == "lb" ? "AccentColor" : (lookupMapping(mappings, "lb") != "" ? "AccentColor" : "shell.stroke"))
+                stroke-width=(selectedControl == "lb" ? 2 : 1)
+              path d="M 383 100 C 385 68 369 54 344 52 C 311 50 291 56 293 73 L 293 100 Z"
+                fill=(isPressed(pad.pressed, "rb") ? "AccentColor" : "shell.shoulder")
+                stroke=(selectedControl == "rb" ? "AccentColor" : (lookupMapping(mappings, "rb") != "" ? "AccentColor" : "shell.stroke"))
+                stroke-width=(selectedControl == "rb" ? 2 : 1)
+              // Molded Pro 2 shell silhouette (404x264 centered at x=234, y=198 -> left=32, top=66)
+              path d="M 157 75 L 311 75 C 355 75 390 94 402 127 C 414 161 434 203 430 243 C 426 288 410 326 381 326 C 361 326 349 315 341 298 C 331 277 325 260 313 257 C 291 256 262 260 234 260 C 206 260 177 256 155 257 C 143 260 137 277 127 298 C 119 315 107 326 87 326 C 58 326 42 288 38 243 C 34 203 54 161 66 127 C 78 94 113 75 157 75 Z"
+                fill="shell.body"
+                stroke="shell.stroke"
+                stroke-width=1.2
+              // Subtle grip contour lines
+              path d="M 66 214 C 58 256 74 293 99 306"
+                fill="none"
+                stroke="shell.stroke"
+                stroke-width=1
+              path d="M 402 214 C 410 256 394 293 369 306"
+                fill="none"
+                stroke="shell.stroke"
+                stroke-width=1
+              // Left D-Pad circular molding well
+              circle cx="118"
+                cy="142"
+                r="46"
+                fill="shell.bezel"
+                stroke="shell.stroke"
+                stroke-width=0.8
+              // Unified matte-dark molded D-Pad cross
+              path d="M 106 106 L 130 106 L 130 130 L 154 130 L 154 154 L 130 154 L 130 178 L 106 178 L 106 154 L 82 154 L 82 130 L 106 130 Z"
+                fill="shell.dpad"
+              circle cx="118" cy="142" r="8" fill="shell.stick"
+              // Right SNES / Pro 2 recessed circular face plate with twin diagonal pill grooves
+              circle cx="350"
+                cy="142"
+                r="48"
+                fill="shell.bezel"
+                stroke="shell.stroke"
+                stroke-width=0.8
+              path d="M 313 132 L 340 105 C 346 99 355 99 361 105 C 367 111 367 120 361 126 L 334 153 C 328 159 319 159 313 153 C 307 147 307 138 313 132 Z"
+                fill="shell.groove"
+                stroke="shell.stroke"
+                stroke-width=0.6
+              path d="M 340 159 L 367 132 C 373 126 382 126 388 132 C 394 138 394 147 388 153 L 361 180 C 355 186 346 186 340 180 C 334 174 334 165 340 159 Z"
+                fill="shell.groove"
+                stroke="shell.stroke"
+                stroke-width=0.6
+              // Center Profile LED pinhole between Star and Home
+              circle cx="234" cy="162" r="2.2" fill="shell.well"
+              // Left & right analog stick sculpted collars & recessed gates
+              circle cx="176"
+                cy="208"
+                r="33"
+                fill="shell.bezel"
+                stroke="shell.stroke"
+                stroke-width=0.8
+              circle cx="176" cy="208" r="29" fill="shell.well"
+              circle cx="292"
+                cy="208"
+                r="33"
+                fill="shell.bezel"
+                stroke="shell.stroke"
+                stroke-width=0.8
+              circle cx="292" cy="208" r="29" fill="shell.well"
+              // 4 Player LED indicators
+              rect x="208"
+                y="246"
+                width="9"
+                height="4"
+                rx="2"
+                fill=(connectedCount > 0 ? "ink.ok" : "shell.stroke")
+              rect x="222" y="246" width="9" height="4" rx="2" fill="shell.stroke"
+              rect x="236" y="246" width="9" height="4" rx="2" fill="shell.stroke"
+              rect x="250" y="246" width="9" height="4" rx="2" fill="shell.stroke"
+
+            // Triggers: L2 (lt) and R2 (rt) with inline keycaps
+            button press=selectControl("lt") appearance="none" position="absolute" left=81 top=10 width=98 height=34 border-radius=10 background-color=(isPressed(pad.pressed, "lt") ? "AccentColor" : "shell.shoulder") border-style="solid" border-width=(selectedControl == "lt" ? 2 : 1) border-color=(selectedControl == "lt" || lookupMapping(mappings, "lt") != "" ? "AccentColor" : "shell.stroke") testId="ctrl-lt":
+              row width="100%" height="100%" align-items="center" justify-content="center" gap=6:
+                text "L2" font-size="max(11.5px, 0.7188rem)"
+                  font-weight=600
+                  color=(isPressed(pad.pressed, "lt") ? "ink.on-accent" : "ink.primary")
+                if lookupMapping(mappings, "lt") != "":
+                  text formatShortcutLabel(lookupMapping(mappings, "lt")) font-size="max(10px, 0.625rem)"
+                    font-weight=600
+                    padding="1px 5px"
+                    border-radius=4
+                    background-color="surface.card"
+                    color="ink.primary"
+
+            button press=selectControl("rt") appearance="none" position="absolute" left=289 top=10 width=98 height=34 border-radius=10 background-color=(isPressed(pad.pressed, "rt") ? "AccentColor" : "shell.shoulder") border-style="solid" border-width=(selectedControl == "rt" ? 2 : 1) border-color=(selectedControl == "rt" || lookupMapping(mappings, "rt") != "" ? "AccentColor" : "shell.stroke") testId="ctrl-rt":
+              row width="100%" height="100%" align-items="center" justify-content="center" gap=6:
+                text "R2" font-size="max(11.5px, 0.7188rem)"
+                  font-weight=600
+                  color=(isPressed(pad.pressed, "rt") ? "ink.on-accent" : "ink.primary")
+                if lookupMapping(mappings, "rt") != "":
+                  text formatShortcutLabel(lookupMapping(mappings, "rt")) font-size="max(10px, 0.625rem)"
+                    font-weight=600
+                    padding="1px 5px"
+                    border-radius=4
+                    background-color="surface.card"
+                    color="ink.primary"
+
+            // Bumpers: L1 (lb) and R1 (rb) hit area & inline keycap directly over the sculpted bumper arches
+            button press=selectControl("lb") appearance="none" position="absolute" left=81 top=51 width=98 height=26 background-color="transparent" testId="ctrl-lb":
+              row width="100%" height="100%" align-items="center" justify-content="center" gap=5:
+                text "L1" font-size="max(10px, 0.625rem)"
+                  font-weight=600
+                  color=(isPressed(pad.pressed, "lb") ? "ink.on-accent" : "ink.primary")
+                if lookupMapping(mappings, "lb") != "":
+                  text formatShortcutLabel(lookupMapping(mappings, "lb")) font-size="max(9.5px, 0.5938rem)"
+                    font-weight=600
+                    padding="1px 4px"
+                    border-radius=4
+                    background-color="surface.card"
+                    color="ink.primary"
+
+            button press=selectControl("rb") appearance="none" position="absolute" left=289 top=51 width=98 height=26 background-color="transparent" testId="ctrl-rb":
+              row width="100%" height="100%" align-items="center" justify-content="center" gap=5:
+                text "R1" font-size="max(10px, 0.625rem)"
+                  font-weight=600
+                  color=(isPressed(pad.pressed, "rb") ? "ink.on-accent" : "ink.primary")
+                if lookupMapping(mappings, "rb") != "":
+                  text formatShortcutLabel(lookupMapping(mappings, "rb")) font-size="max(9.5px, 0.5938rem)"
+                    font-weight=600
+                    padding="1px 4px"
+                    border-radius=4
+                    background-color="surface.card"
+                    color="ink.primary"
+
+            // Center 8BitDo micro-engraving
+            column position="absolute" left=202 top=86 width=64 align-items="center":
+              text "8BitDo" font-size="max(9.5px, 0.5938rem)" font-weight=700 color="ink.secondary"
+
+            // Select / Start rubber pills + captions below
+            button press=selectControl("select") appearance="none" position="absolute" left=190 top=117 width=40 height=30 aria-label="Select" testId="ctrl-select":
+              column width="100%" height="100%" align-items="center" justify-content="center" gap=6:
+                box width=24
+                  height=9
+                  border-radius=999
+                  background-color=(isPressed(pad.pressed, "select") ? "AccentColor" : "shell.dpad")
+                  border-style="solid"
+                  border-width=(selectedControl == "select" ? 1.5 : 1)
+                  border-color=(selectedControl == "select" || lookupMapping(mappings, "select") != "" ? "AccentColor" : "shell.stroke")
+                text "SELECT" font-size="max(7px, 0.4375rem)"
+                  font-weight=700
+                  color=(selectedControl == "select" || lookupMapping(mappings, "select") != "" ? "AccentColor" : "ink.secondary")
+
+            button press=selectControl("start") appearance="none" position="absolute" left=238 top=117 width=40 height=30 aria-label="Start" testId="ctrl-start":
+              column width="100%" height="100%" align-items="center" justify-content="center" gap=6:
+                box width=24
+                  height=9
+                  border-radius=999
+                  background-color=(isPressed(pad.pressed, "start") ? "AccentColor" : "shell.dpad")
+                  border-style="solid"
+                  border-width=(selectedControl == "start" ? 1.5 : 1)
+                  border-color=(selectedControl == "start" || lookupMapping(mappings, "start") != "" ? "AccentColor" : "shell.stroke")
+                text "START" font-size="max(7px, 0.4375rem)"
+                  font-weight=700
+                  color=(selectedControl == "start" || lookupMapping(mappings, "start") != "" ? "AccentColor" : "ink.secondary")
+
+            button press=selectControl("share") appearance="none" position="absolute" left=199 top=152 width=20 height=20 border-radius=999 background-color=(isPressed(pad.pressed, "share") ? "AccentColor" : "shell.dpad") border-style="solid" border-width=(selectedControl == "share" ? 1.5 : 1) border-color=(selectedControl == "share" || lookupMapping(mappings, "share") != "" ? "AccentColor" : "shell.stroke") aria-label="Share" testId="ctrl-share":
+              if lookupMapping(mappings, "share") == "":
+                text "★" font-size="max(8.5px, 0.5312rem)" color="ink.on-accent"
+
+            button press=selectControl("home") appearance="none" position="absolute" left=249 top=152 width=20 height=20 border-radius=999 background-color=(isPressed(pad.pressed, "home") ? "AccentColor" : "shell.dpad") border-style="solid" border-width=(selectedControl == "home" ? 1.5 : 1) border-color=(selectedControl == "home" || lookupMapping(mappings, "home") != "" ? "AccentColor" : "shell.stroke") aria-label="Home" testId="ctrl-home":
+              if lookupMapping(mappings, "home") == "":
+                text "⌂" font-size="max(8.5px, 0.5312rem)" color="ink.on-accent"
+
+            // D-Pad 4 directional arms (show arrow when unmapped, keycap overlay when mapped)
+            button press=selectControl("hat_up") appearance="none" position="absolute" left=106 top=106 width=24 height=24 border-radius=4 background-color=(isPressed(pad.pressed, "hat_up") ? "AccentColor" : "transparent") border-style="solid" border-width=(selectedControl == "hat_up" && lookupMapping(mappings, "hat_up") == "" ? 1.5 : 0) border-color="AccentColor" aria-label="D-Pad Up" testId="ctrl-hat_up":
+              if lookupMapping(mappings, "hat_up") == "":
+                text "↑" font-size="max(10.5px, 0.6562rem)" font-weight=700 color="ink.on-accent"
+
+            button press=selectControl("hat_down") appearance="none" position="absolute" left=106 top=154 width=24 height=24 border-radius=4 background-color=(isPressed(pad.pressed, "hat_down") ? "AccentColor" : "transparent") border-style="solid" border-width=(selectedControl == "hat_down" && lookupMapping(mappings, "hat_down") == "" ? 1.5 : 0) border-color="AccentColor" aria-label="D-Pad Down" testId="ctrl-hat_down":
+              if lookupMapping(mappings, "hat_down") == "":
+                text "↓" font-size="max(10.5px, 0.6562rem)" font-weight=700 color="ink.on-accent"
+
+            button press=selectControl("hat_left") appearance="none" position="absolute" left=82 top=130 width=24 height=24 border-radius=4 background-color=(isPressed(pad.pressed, "hat_left") ? "AccentColor" : "transparent") border-style="solid" border-width=(selectedControl == "hat_left" && lookupMapping(mappings, "hat_left") == "" ? 1.5 : 0) border-color="AccentColor" aria-label="D-Pad Left" testId="ctrl-hat_left":
+              if lookupMapping(mappings, "hat_left") == "":
+                text "←" font-size="max(10.5px, 0.6562rem)" font-weight=700 color="ink.on-accent"
+
+            button press=selectControl("hat_right") appearance="none" position="absolute" left=130 top=130 width=24 height=24 border-radius=4 background-color=(isPressed(pad.pressed, "hat_right") ? "AccentColor" : "transparent") border-style="solid" border-width=(selectedControl == "hat_right" && lookupMapping(mappings, "hat_right") == "" ? 1.5 : 0) border-color="AccentColor" aria-label="D-Pad Right" testId="ctrl-hat_right":
+              if lookupMapping(mappings, "hat_right") == "":
+                text "→" font-size="max(10.5px, 0.6562rem)" font-weight=700 color="ink.on-accent"
+
+            // Face Diamond: North, West, East, South (26x26)
+            button press=selectControl("north") appearance="none" position="absolute" left=337 top=102 width=26 height=26 border-radius=999 background-color=(isPressed(pad.pressed, "north") ? "AccentColor" : "shell.face-secondary") border-style="solid" border-width=(selectedControl == "north" ? 2 : (lookupMapping(mappings, "north") != "" ? 1.5 : 1)) border-color=(selectedControl == "north" || lookupMapping(mappings, "north") != "" ? "AccentColor" : "shell.stroke") aria-label="North" testId="ctrl-north":
+              if lookupMapping(mappings, "north") == "":
+                text "N" font-size="max(10.5px, 0.6562rem)" font-weight=700 color="ink.on-accent"
+
+            button press=selectControl("west") appearance="none" position="absolute" left=310 top=129 width=26 height=26 border-radius=999 background-color=(isPressed(pad.pressed, "west") ? "AccentColor" : "shell.face-secondary") border-style="solid" border-width=(selectedControl == "west" ? 2 : (lookupMapping(mappings, "west") != "" ? 1.5 : 1)) border-color=(selectedControl == "west" || lookupMapping(mappings, "west") != "" ? "AccentColor" : "shell.stroke") aria-label="West" testId="ctrl-west":
+              if lookupMapping(mappings, "west") == "":
+                text "W" font-size="max(10.5px, 0.6562rem)" font-weight=700 color="ink.on-accent"
+
+            button press=selectControl("east") appearance="none" position="absolute" left=364 top=129 width=26 height=26 border-radius=999 background-color=(isPressed(pad.pressed, "east") ? "AccentColor" : "shell.face-primary") border-style="solid" border-width=(selectedControl == "east" ? 2 : (lookupMapping(mappings, "east") != "" ? 1.5 : 1)) border-color=(selectedControl == "east" || lookupMapping(mappings, "east") != "" ? "AccentColor" : "shell.stroke") aria-label="East" testId="ctrl-east":
+              if lookupMapping(mappings, "east") == "":
+                text "E" font-size="max(10.5px, 0.6562rem)" font-weight=700 color="ink.on-accent"
+
+            button press=selectControl("south") appearance="none" position="absolute" left=337 top=156 width=26 height=26 border-radius=999 background-color=(isPressed(pad.pressed, "south") ? "AccentColor" : "shell.face-primary") border-style="solid" border-width=(selectedControl == "south" ? 2 : (lookupMapping(mappings, "south") != "" ? 1.5 : 1)) border-color=(selectedControl == "south" || lookupMapping(mappings, "south") != "" ? "AccentColor" : "shell.stroke") aria-label="South" testId="ctrl-south":
+              if lookupMapping(mappings, "south") == "":
+                text "S" font-size="max(10.5px, 0.6562rem)" font-weight=700 color="ink.on-accent"
+
+            // Left Analog Stick (L3 40x40 + 4 directional pips)
+            button press=selectControl("ls") appearance="none" position="absolute" left=(156 + pad.lx * 8) top=(188 + pad.ly * 8) width=40 height=40 border-radius=999 background-color=(isPressed(pad.pressed, "ls") ? "AccentColor" : "shell.stick") border-style="solid" border-width=(selectedControl == "ls" ? 2 : (lookupMapping(mappings, "ls") != "" ? 1.5 : 1)) border-color=(selectedControl == "ls" || lookupMapping(mappings, "ls") != "" ? "AccentColor" : "shell.stroke") aria-label="Left Stick Click" testId="ctrl-ls":
+              if lookupMapping(mappings, "ls") == "":
+                text "L3" font-size="max(9.5px, 0.5938rem)" font-weight=600 color="ink.on-accent"
+
+            button press=selectControl("axis_y_neg") appearance="none" position="absolute" left=168 top=160 width=16 height=16 border-radius=999 background-color=(isPressed(pad.pressed, "axis_y_neg") ? "AccentColor" : "transparent") border-style="solid" border-width=(selectedControl == "axis_y_neg" && lookupMapping(mappings, "axis_y_neg") == "" ? 1.5 : 0) border-color="AccentColor" aria-label="Left Stick Up" testId="ctrl-axis_y_neg":
+              if lookupMapping(mappings, "axis_y_neg") == "":
+                text "⌃" font-size="max(9px, 0.5625rem)"
+                  font-weight=700
+                  color=(isPressed(pad.pressed, "axis_y_neg") ? "ink.on-accent" : (selectedControl == "axis_y_neg" ? "AccentColor" : "ink.secondary"))
+
+            button press=selectControl("axis_y_pos") appearance="none" position="absolute" left=168 top=240 width=16 height=16 border-radius=999 background-color=(isPressed(pad.pressed, "axis_y_pos") ? "AccentColor" : "transparent") border-style="solid" border-width=(selectedControl == "axis_y_pos" && lookupMapping(mappings, "axis_y_pos") == "" ? 1.5 : 0) border-color="AccentColor" aria-label="Left Stick Down" testId="ctrl-axis_y_pos":
+              if lookupMapping(mappings, "axis_y_pos") == "":
+                text "⌄" font-size="max(9px, 0.5625rem)"
+                  font-weight=700
+                  color=(isPressed(pad.pressed, "axis_y_pos") ? "ink.on-accent" : (selectedControl == "axis_y_pos" ? "AccentColor" : "ink.secondary"))
+
+            button press=selectControl("axis_x_neg") appearance="none" position="absolute" left=130 top=200 width=16 height=16 border-radius=999 background-color=(isPressed(pad.pressed, "axis_x_neg") ? "AccentColor" : "transparent") border-style="solid" border-width=(selectedControl == "axis_x_neg" && lookupMapping(mappings, "axis_x_neg") == "" ? 1.5 : 0) border-color="AccentColor" aria-label="Left Stick Left" testId="ctrl-axis_x_neg":
+              if lookupMapping(mappings, "axis_x_neg") == "":
+                text "‹" font-size="max(10px, 0.625rem)"
+                  font-weight=700
+                  color=(isPressed(pad.pressed, "axis_x_neg") ? "ink.on-accent" : (selectedControl == "axis_x_neg" ? "AccentColor" : "ink.secondary"))
+
+            button press=selectControl("axis_x_pos") appearance="none" position="absolute" left=206 top=200 width=16 height=16 border-radius=999 background-color=(isPressed(pad.pressed, "axis_x_pos") ? "AccentColor" : "transparent") border-style="solid" border-width=(selectedControl == "axis_x_pos" && lookupMapping(mappings, "axis_x_pos") == "" ? 1.5 : 0) border-color="AccentColor" aria-label="Left Stick Right" testId="ctrl-axis_x_pos":
+              if lookupMapping(mappings, "axis_x_pos") == "":
+                text "›" font-size="max(10px, 0.625rem)"
+                  font-weight=700
+                  color=(isPressed(pad.pressed, "axis_x_pos") ? "ink.on-accent" : (selectedControl == "axis_x_pos" ? "AccentColor" : "ink.secondary"))
+
+            // Right Analog Stick (R3 40x40 + 4 directional pips)
+            button press=selectControl("rs") appearance="none" position="absolute" left=(272 + pad.rx * 8) top=(188 + pad.ry * 8) width=40 height=40 border-radius=999 background-color=(isPressed(pad.pressed, "rs") ? "AccentColor" : "shell.stick") border-style="solid" border-width=(selectedControl == "rs" ? 2 : (lookupMapping(mappings, "rs") != "" ? 1.5 : 1)) border-color=(selectedControl == "rs" || lookupMapping(mappings, "rs") != "" ? "AccentColor" : "shell.stroke") aria-label="Right Stick Click" testId="ctrl-rs":
+              if lookupMapping(mappings, "rs") == "":
+                text "R3" font-size="max(9.5px, 0.5938rem)" font-weight=600 color="ink.on-accent"
+
+            button press=selectControl("axis_ry_neg") appearance="none" position="absolute" left=284 top=160 width=16 height=16 border-radius=999 background-color=(isPressed(pad.pressed, "axis_ry_neg") ? "AccentColor" : "transparent") border-style="solid" border-width=(selectedControl == "axis_ry_neg" && lookupMapping(mappings, "axis_ry_neg") == "" ? 1.5 : 0) border-color="AccentColor" aria-label="Right Stick Up" testId="ctrl-axis_ry_neg":
+              if lookupMapping(mappings, "axis_ry_neg") == "":
+                text "⌃" font-size="max(9px, 0.5625rem)"
+                  font-weight=700
+                  color=(isPressed(pad.pressed, "axis_ry_neg") ? "ink.on-accent" : (selectedControl == "axis_ry_neg" ? "AccentColor" : "ink.secondary"))
+
+            button press=selectControl("axis_ry_pos") appearance="none" position="absolute" left=284 top=240 width=16 height=16 border-radius=999 background-color=(isPressed(pad.pressed, "axis_ry_pos") ? "AccentColor" : "transparent") border-style="solid" border-width=(selectedControl == "axis_ry_pos" && lookupMapping(mappings, "axis_ry_pos") == "" ? 1.5 : 0) border-color="AccentColor" aria-label="Right Stick Down" testId="ctrl-axis_ry_pos":
+              if lookupMapping(mappings, "axis_ry_pos") == "":
+                text "⌄" font-size="max(9px, 0.5625rem)"
+                  font-weight=700
+                  color=(isPressed(pad.pressed, "axis_ry_pos") ? "ink.on-accent" : (selectedControl == "axis_ry_pos" ? "AccentColor" : "ink.secondary"))
+
+            button press=selectControl("axis_rx_neg") appearance="none" position="absolute" left=246 top=200 width=16 height=16 border-radius=999 background-color=(isPressed(pad.pressed, "axis_rx_neg") ? "AccentColor" : "transparent") border-style="solid" border-width=(selectedControl == "axis_rx_neg" && lookupMapping(mappings, "axis_rx_neg") == "" ? 1.5 : 0) border-color="AccentColor" aria-label="Right Stick Left" testId="ctrl-axis_rx_neg":
+              if lookupMapping(mappings, "axis_rx_neg") == "":
+                text "‹" font-size="max(10px, 0.625rem)"
+                  font-weight=700
+                  color=(isPressed(pad.pressed, "axis_rx_neg") ? "ink.on-accent" : (selectedControl == "axis_rx_neg" ? "AccentColor" : "ink.secondary"))
+
+            button press=selectControl("axis_rx_pos") appearance="none" position="absolute" left=322 top=200 width=16 height=16 border-radius=999 background-color=(isPressed(pad.pressed, "axis_rx_pos") ? "AccentColor" : "transparent") border-style="solid" border-width=(selectedControl == "axis_rx_pos" && lookupMapping(mappings, "axis_rx_pos") == "" ? 1.5 : 0) border-color="AccentColor" aria-label="Right Stick Right" testId="ctrl-axis_rx_pos":
+              if lookupMapping(mappings, "axis_rx_pos") == "":
+                text "›" font-size="max(10px, 0.625rem)"
+                  font-weight=700
+                  color=(isPressed(pad.pressed, "axis_rx_pos") ? "ink.on-accent" : (selectedControl == "axis_rx_pos" ? "AccentColor" : "ink.secondary"))
+
+            // Compact keycap badges placed directly on mapped controls (matching PR #4 ControllerCanvasView)
+            ControlKeycap(
+              controlId="hat_up",
+              cx=118,
+              cy=116,
+              shortcut=lookupMapping(mappings, "hat_up"),
+              selected=(selectedControl == "hat_up"),
+              pressed=isPressed(pad.pressed, "hat_up"),
+              onSelect=selectControl("hat_up")
+            )
+            ControlKeycap(
+              controlId="hat_down",
+              cx=118,
+              cy=168,
+              shortcut=lookupMapping(mappings, "hat_down"),
+              selected=(selectedControl == "hat_down"),
+              pressed=isPressed(pad.pressed, "hat_down"),
+              onSelect=selectControl("hat_down")
+            )
+            ControlKeycap(
+              controlId="hat_left",
+              cx=91,
+              cy=142,
+              shortcut=lookupMapping(mappings, "hat_left"),
+              selected=(selectedControl == "hat_left"),
+              pressed=isPressed(pad.pressed, "hat_left"),
+              onSelect=selectControl("hat_left")
+            )
+            ControlKeycap(
+              controlId="hat_right",
+              cx=145,
+              cy=142,
+              shortcut=lookupMapping(mappings, "hat_right"),
+              selected=(selectedControl == "hat_right"),
+              pressed=isPressed(pad.pressed, "hat_right"),
+              onSelect=selectControl("hat_right")
+            )
+            ControlKeycap(
+              controlId="select",
+              cx=210,
+              cy=122,
+              shortcut=lookupMapping(mappings, "select"),
+              selected=(selectedControl == "select"),
+              pressed=isPressed(pad.pressed, "select"),
+              onSelect=selectControl("select")
+            )
+            ControlKeycap(
+              controlId="start",
+              cx=258,
+              cy=122,
+              shortcut=lookupMapping(mappings, "start"),
+              selected=(selectedControl == "start"),
+              pressed=isPressed(pad.pressed, "start"),
+              onSelect=selectControl("start")
+            )
+            ControlKeycap(
+              controlId="share",
+              cx=209,
+              cy=162,
+              shortcut=lookupMapping(mappings, "share"),
+              selected=(selectedControl == "share"),
+              pressed=isPressed(pad.pressed, "share"),
+              onSelect=selectControl("share")
+            )
+            ControlKeycap(
+              controlId="home",
+              cx=259,
+              cy=162,
+              shortcut=lookupMapping(mappings, "home"),
+              selected=(selectedControl == "home"),
+              pressed=isPressed(pad.pressed, "home"),
+              onSelect=selectControl("home")
+            )
+            ControlKeycap(
+              controlId="north",
+              cx=350,
+              cy=115,
+              shortcut=lookupMapping(mappings, "north"),
+              selected=(selectedControl == "north"),
+              pressed=isPressed(pad.pressed, "north"),
+              onSelect=selectControl("north")
+            )
+            ControlKeycap(
+              controlId="west",
+              cx=323,
+              cy=142,
+              shortcut=lookupMapping(mappings, "west"),
+              selected=(selectedControl == "west"),
+              pressed=isPressed(pad.pressed, "west"),
+              onSelect=selectControl("west")
+            )
+            ControlKeycap(
+              controlId="east",
+              cx=377,
+              cy=142,
+              shortcut=lookupMapping(mappings, "east"),
+              selected=(selectedControl == "east"),
+              pressed=isPressed(pad.pressed, "east"),
+              onSelect=selectControl("east")
+            )
+            ControlKeycap(
+              controlId="south",
+              cx=350,
+              cy=169,
+              shortcut=lookupMapping(mappings, "south"),
+              selected=(selectedControl == "south"),
+              pressed=isPressed(pad.pressed, "south"),
+              onSelect=selectControl("south")
+            )
+            ControlKeycap(
+              controlId="ls",
+              cx=(176 + pad.lx * 8),
+              cy=(208 + pad.ly * 8),
+              shortcut=lookupMapping(mappings, "ls"),
+              selected=(selectedControl == "ls"),
+              pressed=isPressed(pad.pressed, "ls"),
+              onSelect=selectControl("ls")
+            )
+            ControlKeycap(
+              controlId="axis_y_neg",
+              cx=176,
+              cy=168,
+              shortcut=lookupMapping(mappings, "axis_y_neg"),
+              selected=(selectedControl == "axis_y_neg"),
+              pressed=isPressed(pad.pressed, "axis_y_neg"),
+              onSelect=selectControl("axis_y_neg")
+            )
+            ControlKeycap(
+              controlId="axis_y_pos",
+              cx=176,
+              cy=248,
+              shortcut=lookupMapping(mappings, "axis_y_pos"),
+              selected=(selectedControl == "axis_y_pos"),
+              pressed=isPressed(pad.pressed, "axis_y_pos"),
+              onSelect=selectControl("axis_y_pos")
+            )
+            ControlKeycap(
+              controlId="axis_x_neg",
+              cx=138,
+              cy=208,
+              shortcut=lookupMapping(mappings, "axis_x_neg"),
+              selected=(selectedControl == "axis_x_neg"),
+              pressed=isPressed(pad.pressed, "axis_x_neg"),
+              onSelect=selectControl("axis_x_neg")
+            )
+            ControlKeycap(
+              controlId="axis_x_pos",
+              cx=214,
+              cy=208,
+              shortcut=lookupMapping(mappings, "axis_x_pos"),
+              selected=(selectedControl == "axis_x_pos"),
+              pressed=isPressed(pad.pressed, "axis_x_pos"),
+              onSelect=selectControl("axis_x_pos")
+            )
+            ControlKeycap(
+              controlId="rs",
+              cx=(292 + pad.rx * 8),
+              cy=(208 + pad.ry * 8),
+              shortcut=lookupMapping(mappings, "rs"),
+              selected=(selectedControl == "rs"),
+              pressed=isPressed(pad.pressed, "rs"),
+              onSelect=selectControl("rs")
+            )
+            ControlKeycap(
+              controlId="axis_ry_neg",
+              cx=292,
+              cy=168,
+              shortcut=lookupMapping(mappings, "axis_ry_neg"),
+              selected=(selectedControl == "axis_ry_neg"),
+              pressed=isPressed(pad.pressed, "axis_ry_neg"),
+              onSelect=selectControl("axis_ry_neg")
+            )
+            ControlKeycap(
+              controlId="axis_ry_pos",
+              cx=292,
+              cy=248,
+              shortcut=lookupMapping(mappings, "axis_ry_pos"),
+              selected=(selectedControl == "axis_ry_pos"),
+              pressed=isPressed(pad.pressed, "axis_ry_pos"),
+              onSelect=selectControl("axis_ry_pos")
+            )
+            ControlKeycap(
+              controlId="axis_rx_neg",
+              cx=254,
+              cy=208,
+              shortcut=lookupMapping(mappings, "axis_rx_neg"),
+              selected=(selectedControl == "axis_rx_neg"),
+              pressed=isPressed(pad.pressed, "axis_rx_neg"),
+              onSelect=selectControl("axis_rx_neg")
+            )
+            ControlKeycap(
+              controlId="axis_rx_pos",
+              cx=330,
+              cy=208,
+              shortcut=lookupMapping(mappings, "axis_rx_pos"),
+              selected=(selectedControl == "axis_rx_pos"),
+              pressed=isPressed(pad.pressed, "axis_rx_pos"),
+              onSelect=selectControl("axis_rx_pos")
+            )
+
+          // Bottom stage hint
+          row align-items="center" gap=8:
+            box width=7
+              height=7
+              border-radius=999
+              background-color=(isActive ? "ink.ok" : "AccentColor")
+            text (isActive ? "Active — gamepad inputs send shortcuts to the focused app" : "Click any control or press it on your pad to map a shortcut") font-size="max(12px, 0.75rem)"
+              color="ink.secondary"
+              testId="stage-hint"
+
+        // Right Pane: Inspector + Deadzone + Mappings List
+        column width=320 height="100%" background-color="surface.window" border-left="1px solid border.hairline":
+          // Selected Control Editor
+          column padding=16 gap=12 border-bottom="1px solid border.hairline":
+            row align-items="center" justify-content="space-between" gap=8:
+              text controlTitle(selectedControl) font-size="max(14px, 0.875rem)"
+                font-weight=600
+                testId="selected-title"
+              text selectedControl font-size="max(11px, 0.6875rem)"
+                font-family="monospace"
+                color="ink.secondary"
+                padding="2px 7px"
+                background-color="surface.pill"
+                border-radius="radius.sm"
+                testId="selected-id"
+
+            // Shortcut Recorder Surface
+            row align-items="center" justify-content="space-between" padding="6px 8px" background-color="surface.card" border=(isRecording ? "2px solid AccentColor" : "1px solid border.strong") border-radius="radius.md" gap=8:
+              button press=toggleRecording appearance="none" flex=1 testId="record-btn":
+                row align-items="center" gap=8:
+                  if isRecording:
+                    box width=8 height=8 border-radius=999 background-color="ink.err"
+                    text "Press any shortcut…" font-size="max(12.5px, 0.7812rem)"
+                      font-weight=500
+                      testId="record-label"
+                  elif selectedShortcut != "":
+                    text formatShortcutLabel(selectedShortcut) font-size="max(12px, 0.75rem)"
+                      font-weight=600
+                      padding="2px 7px"
+                      background-color="surface.pill"
+                      border-radius=5
+                      testId="recorded-badge"
+                    text "Click to re-record" font-size="max(11.5px, 0.7188rem)"
+                      color="ink.secondary"
+                  else:
+                    text "Click to record shortcut" font-size="max(12.5px, 0.7812rem)"
+                      color="ink.secondary"
+                      testId="record-label"
+
+              if isRecording:
+                button "Cancel" press=cancelRecording
+                  appearance="none"
+                  padding="4px 8px"
+                  border-radius="radius.sm"
+                  font-size="max(11.5px, 0.7188rem)"
+                  font-weight=500
+                  background-color="surface.pill"
+                  color="ink.secondary"
+                  testId="cancel-record-btn"
+              elif selectedShortcut != "":
+                button "×" press=clearControl(selectedControl)
+                  appearance="none"
+                  padding="3px 7px"
+                  border-radius="radius.sm"
+                  font-size="max(12px, 0.75rem)"
+                  font-weight=600
+                  background-color="surface.pill"
+                  color="ink.secondary"
+                  aria-label="Clear shortcut"
+                  testId="clear-selected-btn"
+
+            // Direct shortcut text input
+            column gap=5:
+              input value=shortcutDraft
+                input=handleDraftInput
+                placeholder="Or type: cmd+shift+4, ctrl+left, space"
+                aria-label="Shortcut string"
+                font-family="monospace"
+                font-size="max(12px, 0.75rem)"
+                padding="6px 8px"
+                background-color="surface.card"
+                color="ink.primary"
+                border="1px solid border.strong"
+                border-radius="radius.sm"
+                testId="shortcut-input"
+              if draftError != "":
+                text draftError font-size="max(11px, 0.6875rem)"
+                  color="ink.err"
+                  testId="draft-error"
+
+          // Deadzone Slider
+          column padding="12px 16px" gap=6 border-bottom="1px solid border.hairline":
+            row align-items="center" justify-content="space-between":
+              text "Deadzone" font-size="max(12px, 0.75rem)" font-weight=500 color="ink.secondary"
+              text deadzone.toFixed(2) font-size="max(12px, 0.75rem)"
+                font-family="monospace"
+                font-weight=500
+                testId="deadzone-value"
+            input type="range"
+              min=0.1
+              max=0.9
+              step=0.05
+              value=deadzone
+              input=changeDeadzone
+              aria-label="Deadzone"
+              testId="deadzone-slider"
+
+          // Mappings List
+          column flex=1 min-height=0:
+            row align-items="center" justify-content="space-between" padding="10px 16px 6px 16px":
+              text "Mappings" font-size="max(12px, 0.75rem)" font-weight=600 color="ink.secondary"
+              text `${mappings.length}` font-size="max(11.5px, 0.7188rem)"
+                font-family="monospace"
+                color="ink.secondary"
+                testId="mappings-count"
+
+            scroll flex=1 min-height=0:
+              column padding="4px 8px 12px 8px" gap=3 testId="mappings-list":
+                if mappings.isEmpty():
+                  column padding="12px 8px" gap=4 testId="mappings-empty":
+                    text "No shortcuts mapped yet" font-size="max(12px, 0.75rem)" font-weight=500
+                    text "Select any control on the pad or press a physical button, then record or type a shortcut." font-size="max(11.5px, 0.7188rem)"
+                      color="ink.secondary"
+                else:
+                  for item in mappings key=item.control:
+                    row align-items="center" justify-content="space-between" padding="6px 10px" border-radius="radius.sm" background-color=(selectedControl == item.control ? "surface.selected" : "transparent") gap=8:
+                      button press=selectControl(item.control) appearance="none" flex=1 testId=`row-${item.control}`:
+                        row align-items="center" justify-content="space-between" width="100%" gap=8:
+                          row align-items="center" gap=7:
+                            box width=6
+                              height=6
+                              border-radius=999
+                              background-color=(isPressed(pad.pressed, item.control) ? "AccentColor" : "transparent")
+                            text item.control font-size="max(12px, 0.75rem)"
+                              font-family="monospace"
+                              color=(selectedControl == item.control ? "AccentColor" : "ink.primary")
+                          text formatShortcutLabel(item.shortcut) font-size="max(11px, 0.6875rem)"
+                            font-weight=600
+                            padding="2px 6px"
+                            background-color="surface.card"
+                            border="1px solid border.hairline"
+                            border-radius=5
+                      button "×" press=clearControl(item.control)
+                        appearance="none"
+                        padding="2px 6px"
+                        color="ink.secondary"
+                        aria-label=`Remove ${item.control}`
+                        testId=`remove-${item.control}`
+
+      // Footer Status Bar
+      row align-items="center" justify-content="space-between" padding="6px 14px" background-color="surface.chrome" border-top="1px solid border.hairline" gap=10:
+        row align-items="center" gap=8:
+          button press=openFileDialog appearance="none" padding="2px 8px" background-color="surface.pill" border-radius=5 testId="footer-file-btn":
+            text fileBasename(filePath) font-size="max(11px, 0.6875rem)" font-weight=500
+          if hasUnsaved:
+            text "• Unsaved" font-size="max(11px, 0.6875rem)"
+              color="ink.warn"
+              testId="unsaved-indicator"
+          text platformBadge font-size="max(11px, 0.6875rem)"
+            color="ink.secondary"
+            testId="platform-badge"
+        text statusMessage font-size="max(11px, 0.6875rem)"
+          color="ink.secondary"
+          testId="status-message"
+
+      // Open / Save As Modal Dialog
+      dialog id="file-dialog" role="dialog" aria-label="Open or Save Keymap JSON" background-color="surface.chrome" color="ink.primary" border="1px solid border.strong" border-radius="radius.lg" padding=18 width=420:
+        column gap=12:
+          text "Keymap JSON File" font-size="max(15px, 0.9375rem)" font-weight=600
+          text "Choose a path to open or save your keymap.json (compatible with both macOS and Ubuntu)." font-size="max(12px, 0.75rem)"
+            color="ink.secondary"
+          input value=pathDraft
+            input=editPathDraft
+            placeholder="keymap.json"
+            aria-label="Keymap file path"
+            font-family="monospace"
+            font-size="max(12px, 0.75rem)"
+            padding="8px 10px"
+            background-color="surface.card"
+            color="ink.primary"
+            border="1px solid border.strong"
+            border-radius="radius.sm"
+            testId="file-path-input"
+          row justify-content="space-between" gap=8:
+            button "Cancel" press=closeFileDialog testId="dialog-cancel-btn"
+            row gap=8:
+              button "Open" press=confirmLoadFile testId="dialog-open-btn"
+              button "Save" press=confirmSaveFile
+                buttonStyle="bordered-prominent"
+                testId="dialog-save-btn"
+
+component ControlKeycap(
+  controlId: string,
+  cx: number,
+  cy: number,
+  shortcut: string,
+  selected: bool,
+  pressed: bool,
+  onSelect: action,
+):
+  view:
+    if shortcut != "":
+      row position="absolute" left=(cx - 44) top=(cy - 11) width=88 height=22 align-items="center" justify-content="center" pointer-events="none":
+        button press=onSelect appearance="none" pointer-events="auto" padding="2px 5px" min-width=19 min-height=17 border-radius=5 background-color=(pressed ? "AccentColor" : "surface.card") border-style="solid" border-width=(selected ? 1.5 : 1) border-color=(selected ? "AccentColor" : "border.strong") testId=`callout-${controlId}`:
+          text formatShortcutLabel(shortcut) font-size="max(9.5px, 0.5938rem)"
+            font-weight=600
+            white-space="nowrap"
+            color=(pressed ? "ink.on-accent" : (selected ? "AccentColor" : "ink.primary"))

@@ -11,6 +11,12 @@ pad: each button sends a key or a shortcut such as `cmd+shift+4` or `ctrl+left`.
 
 See [docs/index.html](docs/index.html) for a standalone overview page.
 
+## Ubuntu / Linux (Exact Edition)
+
+A cross-platform [Exact](https://exact.expo.dev/docs/start) version lives in [`exact/`](exact/README.md) so you can run the visual 8BitDo Pro 2 configurator and OS-wide shortcut pad natively on **Ubuntu / Linux** (GTK 4 + kernel `evdev` gamepad input + `/dev/uinput` keyboard output on both Wayland and X11), as well as **macOS** and the **Web** — sharing the exact same `keymap.json` format.
+
+See [exact/README.md](exact/README.md) for Ubuntu setup (`scripts/install-ubuntu-udev.sh`, `exact dev linux`, `exact build linux --release`, and the optional headless `keybitdo-cli`).
+
 ## Bluetooth
 
 Pair the controller in **System Settings → Bluetooth**, then start `keybitdo probe` or `keybitdo run`.
