@@ -136,10 +136,6 @@ private struct Pro2Palette {
         isDark ? Color.black.opacity(0.50) : Color.black.opacity(0.09)
     }
 
-    var leaderLine: Color {
-        isDark ? Color.white.opacity(0.16) : Color.black.opacity(0.16)
-    }
-
     var engravedText: Color {
         isDark ? Color.white.opacity(0.24) : Color.black.opacity(0.30)
     }
@@ -308,47 +304,43 @@ struct ControllerCanvasView: View {
         Pro2Palette(isDark: colorScheme == .dark)
     }
 
-    private let canvasWidth: CGFloat = 536
-    private let canvasHeight: CGFloat = 376
-    private let cx: CGFloat = 268
+    private let canvasWidth: CGFloat = 468
+    private let canvasHeight: CGFloat = 344
+    private let cx: CGFloat = 234
 
     var body: some View {
         VStack(spacing: 0) {
             Spacer(minLength: 6)
 
             ZStack {
-                // Subtle dashed leader lines connecting exterior keycaps to controls
-                leaderLinesLayer
-                    .allowsHitTesting(false)
-
                 // L2 / R2 Triggers rising smoothly behind the bumpers
                 triggerButton("lt", label: "L2", pressure: model.leftTriggerValue, isLeft: true)
-                    .position(x: cx - 104, y: 31)
+                    .position(x: cx - 104, y: 27)
                 triggerButton("rt", label: "R2", pressure: model.rightTriggerValue, isLeft: false)
-                    .position(x: cx + 104, y: 31)
+                    .position(x: cx + 104, y: 27)
 
                 // L1 / R1 Sculpted shoulder bumpers tucked seamlessly behind the shell's upper wing arc
                 bumperButton("lb", label: "L1", isLeft: true)
-                    .position(x: cx - 104, y: 80)
+                    .position(x: cx - 104, y: 76)
                 bumperButton("rb", label: "R1", isLeft: false)
-                    .position(x: cx + 104, y: 80)
+                    .position(x: cx + 104, y: 76)
 
                 // 8BitDo Pro 2 Sculpted Shell Body (404 x 264 -> authentic 1.53:1 ratio!)
                 shellBody
                     .frame(width: 404, height: 264)
-                    .position(x: cx, y: 202)
+                    .position(x: cx, y: 198)
 
                 // Left circular wing: Authentic 8BitDo / SNES Cross D-Pad
                 dpadCluster
-                    .position(x: cx - 116, y: 146)
+                    .position(x: cx - 116, y: 142)
 
                 // Right circular wing: Twin-pill bezel + 4 domed face buttons
                 faceDiamondCluster
-                    .position(x: cx + 116, y: 146)
+                    .position(x: cx + 116, y: 142)
 
                 // Center bridge: 8BitDo engraving, angled Select/Start, Star/Profile/Home, 4 Player LEDs
                 centerBridgeCluster
-                    .position(x: cx, y: 171)
+                    .position(x: cx, y: 167)
 
                 // Twin symmetrical PlayStation-style Analog Sticks
                 analogStickCluster(
@@ -359,7 +351,7 @@ struct ControllerCanvasView: View {
                     rightID: "axis_x_pos",
                     offset: model.leftStick
                 )
-                .position(x: cx - 58, y: 212)
+                .position(x: cx - 58, y: 208)
 
                 analogStickCluster(
                     clickID: "rs",
@@ -369,10 +361,7 @@ struct ControllerCanvasView: View {
                     rightID: "axis_rx_pos",
                     offset: model.rightStick
                 )
-                .position(x: cx + 58, y: 212)
-
-                // Clean exterior keycap callouts
-                mappedCalloutsLayer
+                .position(x: cx + 58, y: 208)
             }
             .frame(width: canvasWidth, height: canvasHeight)
 
@@ -667,22 +656,29 @@ struct ControllerCanvasView: View {
                 .frame(width: 17, height: 17)
                 .allowsHitTesting(false)
 
-            // Four interactive arms with clean directional arrows
-            dpadArm("hat_up", symbol: "arrow.up", pressed: upPressed, width: 23, height: 24)
+            // Four interactive arms with directional arrows or direct keycap overlays
+            dpadArm("hat_up", symbol: "arrow.up", pressed: upPressed, width: 23, height: 24, badgeOffset: CGSize(width: 0, height: -2))
                 .offset(y: -24)
-            dpadArm("hat_down", symbol: "arrow.down", pressed: downPressed, width: 23, height: 24)
+            dpadArm("hat_down", symbol: "arrow.down", pressed: downPressed, width: 23, height: 24, badgeOffset: CGSize(width: 0, height: 2))
                 .offset(y: 24)
-            dpadArm("hat_left", symbol: "arrow.left", pressed: leftPressed, width: 24, height: 23)
+            dpadArm("hat_left", symbol: "arrow.left", pressed: leftPressed, width: 24, height: 23, badgeOffset: CGSize(width: -3, height: 0))
                 .offset(x: -24)
-            dpadArm("hat_right", symbol: "arrow.right", pressed: rightPressed, width: 24, height: 23)
+            dpadArm("hat_right", symbol: "arrow.right", pressed: rightPressed, width: 24, height: 23, badgeOffset: CGSize(width: 3, height: 0))
                 .offset(x: 24)
         }
         .frame(width: 82, height: 82)
     }
 
-    private func dpadArm(_ id: String, symbol: String, pressed: Bool, width: CGFloat, height: CGFloat) -> some View {
+    private func dpadArm(
+        _ id: String,
+        symbol: String,
+        pressed: Bool,
+        width: CGFloat,
+        height: CGFloat,
+        badgeOffset: CGSize
+    ) -> some View {
         let isSelected = model.selectedControl == id
-        let isMapped = model.mappings[id] != nil
+        let mapped = model.mappings[id]
         let shape = RoundedRectangle(cornerRadius: 4, style: .continuous)
 
         return Button {
@@ -692,23 +688,28 @@ struct ControllerCanvasView: View {
                 shape
                     .fill(pressed ? Color.accentColor : Color.clear)
                     .overlay(
-                        shape.strokeBorder(isSelected ? Color.accentColor : Color.clear, lineWidth: 1.8)
+                        shape.strokeBorder(
+                            isSelected && mapped == nil ? Color.accentColor : Color.clear,
+                            lineWidth: 1.8
+                        )
                     )
+                    .contentShape(Rectangle())
 
-                Image(systemName: symbol)
-                    .font(.system(size: 9.5, weight: .semibold))
-                    .foregroundStyle(
-                        pressed
-                            ? .white
-                            : (isMapped ? Color.accentColor.opacity(0.95) : Color.white.opacity(0.45))
-                    )
+                if let mapped {
+                    controlKeycap(mapped, isSelected: isSelected, isPressed: pressed)
+                        .offset(badgeOffset)
+                } else {
+                    Image(systemName: symbol)
+                        .font(.system(size: 9.5, weight: .semibold))
+                        .foregroundStyle(pressed ? .white : Color.white.opacity(0.45))
+                }
             }
             .frame(width: width, height: height)
-            .contentShape(Rectangle())
             .scaleEffect(pressed ? 0.94 : 1.0)
             .animation(.easeOut(duration: 0.10), value: pressed)
         }
         .buttonStyle(.plain)
+        .zIndex(isSelected ? 2 : (mapped != nil ? 1 : 0))
         .help(tooltip(for: id))
     }
 
@@ -731,7 +732,7 @@ struct ControllerCanvasView: View {
     private func faceButton(_ id: String, label: String, isPrimaryPair: Bool) -> some View {
         let isSelected = model.selectedControl == id
         let isPressed = model.pressedControls.contains(id)
-        let isMapped = model.mappings[id] != nil
+        let mapped = model.mappings[id]
 
         return Button {
             model.selectedControl = id
@@ -768,8 +769,8 @@ struct ControllerCanvasView: View {
                             .strokeBorder(
                                 isSelected
                                     ? Color.accentColor
-                                    : (isMapped ? Color.accentColor.opacity(0.65) : Color.black.opacity(0.28)),
-                                lineWidth: isSelected ? 2.2 : (isMapped ? 1.4 : 0.9)
+                                    : (mapped != nil ? Color.accentColor.opacity(0.65) : Color.black.opacity(0.28)),
+                                lineWidth: isSelected ? 2.2 : (mapped != nil ? 1.4 : 0.9)
                             )
                     )
                     .shadow(
@@ -779,15 +780,20 @@ struct ControllerCanvasView: View {
                         y: isPressed ? 0.5 : 2
                     )
 
-                Text(label)
-                    .font(.system(size: 10.5, weight: .semibold, design: .rounded))
-                    .foregroundStyle(isPressed ? .white : Color.white.opacity(isMapped ? 0.96 : 0.72))
+                if let mapped {
+                    controlKeycap(mapped, isSelected: isSelected, isPressed: isPressed)
+                } else {
+                    Text(label)
+                        .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                        .foregroundStyle(isPressed ? .white : Color.white.opacity(0.72))
+                }
             }
             .frame(width: 26, height: 26)
             .scaleEffect(isPressed ? 0.93 : 1.0)
             .animation(.easeOut(duration: 0.10), value: isPressed)
         }
         .buttonStyle(.plain)
+        .zIndex(isSelected ? 2 : (mapped != nil ? 1 : 0))
         .help(tooltip(for: id))
     }
 
@@ -841,53 +847,60 @@ struct ControllerCanvasView: View {
     private func centerPillButton(_ id: String, caption: String) -> some View {
         let isSelected = model.selectedControl == id
         let isPressed = model.pressedControls.contains(id)
-        let isMapped = model.mappings[id] != nil
+        let mapped = model.mappings[id]
 
         return Button {
             model.selectedControl = id
         } label: {
             VStack(spacing: 5) {
-                Capsule()
-                    .fill(
-                        isPressed
-                            ? AnyShapeStyle(Color.accentColor)
-                            : AnyShapeStyle(
-                                LinearGradient(
-                                    colors: [palette.rubberPillTop, palette.rubberPillBottom],
-                                    startPoint: .top,
-                                    endPoint: .bottom
+                ZStack {
+                    Capsule()
+                        .fill(
+                            isPressed
+                                ? AnyShapeStyle(Color.accentColor)
+                                : AnyShapeStyle(
+                                    LinearGradient(
+                                        colors: [palette.rubberPillTop, palette.rubberPillBottom],
+                                        startPoint: .top,
+                                        endPoint: .bottom
+                                    )
                                 )
-                            )
-                    )
-                    .frame(width: 24, height: 9)
-                    .overlay(
-                        Capsule()
-                            .strokeBorder(
-                                isSelected
-                                    ? Color.accentColor
-                                    : (isMapped ? Color.accentColor.opacity(0.75) : Color.black.opacity(0.25)),
-                                lineWidth: isSelected ? 1.8 : 0.9
-                            )
-                    )
-                    .shadow(color: .black.opacity(isPressed ? 0.08 : 0.25), radius: isPressed ? 0.5 : 2, x: 0, y: 1)
+                        )
+                        .frame(width: 24, height: 9)
+                        .overlay(
+                            Capsule()
+                                .strokeBorder(
+                                    isSelected
+                                        ? Color.accentColor
+                                        : (mapped != nil ? Color.accentColor.opacity(0.75) : Color.black.opacity(0.25)),
+                                    lineWidth: isSelected ? 1.8 : 0.9
+                                )
+                        )
+                        .shadow(color: .black.opacity(isPressed ? 0.08 : 0.25), radius: isPressed ? 0.5 : 2, x: 0, y: 1)
+
+                    if let mapped {
+                        controlKeycap(mapped, isSelected: isSelected, isPressed: isPressed)
+                    }
+                }
 
                 Text(caption)
                     .font(.system(size: 6.5, weight: .bold, design: .rounded))
                     .tracking(0.6)
-                    .foregroundStyle(isSelected || isMapped ? Color.accentColor : palette.engravedText)
+                    .foregroundStyle(isSelected || mapped != nil ? Color.accentColor : palette.engravedText)
             }
             .frame(width: 34, height: 28)
             .scaleEffect(isPressed ? 0.95 : 1.0)
             .animation(.easeOut(duration: 0.10), value: isPressed)
         }
         .buttonStyle(.plain)
+        .zIndex(isSelected ? 2 : (mapped != nil ? 1 : 0))
         .help(tooltip(for: id))
     }
 
     private func centerMicroButton(_ id: String, symbol: String) -> some View {
         let isSelected = model.selectedControl == id
         let isPressed = model.pressedControls.contains(id)
-        let isMapped = model.mappings[id] != nil
+        let mapped = model.mappings[id]
 
         return Button {
             model.selectedControl = id
@@ -910,21 +923,26 @@ struct ControllerCanvasView: View {
                             .strokeBorder(
                                 isSelected
                                     ? Color.accentColor
-                                    : (isMapped ? Color.accentColor.opacity(0.75) : Color.black.opacity(0.25)),
+                                    : (mapped != nil ? Color.accentColor.opacity(0.75) : Color.black.opacity(0.25)),
                                 lineWidth: isSelected ? 1.8 : 0.9
                             )
                     )
                     .shadow(color: .black.opacity(isPressed ? 0.05 : 0.22), radius: 2, x: 0, y: 1)
 
-                Image(systemName: symbol)
-                    .font(.system(size: 7.5, weight: .semibold))
-                    .foregroundStyle(isPressed ? .white : (isMapped ? Color.accentColor : Color.white.opacity(0.65)))
+                if let mapped {
+                    controlKeycap(mapped, isSelected: isSelected, isPressed: isPressed)
+                } else {
+                    Image(systemName: symbol)
+                        .font(.system(size: 7.5, weight: .semibold))
+                        .foregroundStyle(isPressed ? .white : Color.white.opacity(0.65))
+                }
             }
             .frame(width: 19, height: 19)
             .scaleEffect(isPressed ? 0.94 : 1.0)
             .animation(.easeOut(duration: 0.10), value: isPressed)
         }
         .buttonStyle(.plain)
+        .zIndex(isSelected ? 2 : (mapped != nil ? 1 : 0))
         .help(tooltip(for: id))
     }
 
@@ -1022,9 +1040,13 @@ struct ControllerCanvasView: View {
                             )
                     }
 
-                    Text(clickID == "ls" ? "L3" : "R3")
-                        .font(.system(size: 8.5, weight: .semibold, design: .rounded))
-                        .foregroundStyle(isClickPressed ? .white : (isClickMapped ? Color.accentColor : Color.white.opacity(0.45)))
+                    if let mapped = model.mappings[clickID] {
+                        controlKeycap(mapped, isSelected: isClickSelected, isPressed: isClickPressed)
+                    } else {
+                        Text(clickID == "ls" ? "L3" : "R3")
+                            .font(.system(size: 8.5, weight: .semibold, design: .rounded))
+                            .foregroundStyle(isClickPressed ? .white : Color.white.opacity(0.45))
+                    }
                 }
                 .offset(x: clampedX, y: clampedY)
                 .scaleEffect(isClickPressed ? 0.94 : 1.0)
@@ -1039,142 +1061,68 @@ struct ControllerCanvasView: View {
     private func stickDirPip(_ id: String, symbol: String) -> some View {
         let isSelected = model.selectedControl == id
         let isPressed = model.pressedControls.contains(id)
-        let isMapped = model.mappings[id] != nil
+        let mapped = model.mappings[id]
 
         return Button {
             model.selectedControl = id
         } label: {
             ZStack {
-                Circle()
-                    .fill(
-                        isPressed
-                            ? Color.accentColor
-                            : (isMapped ? Color.accentColor.opacity(colorScheme == .dark ? 0.24 : 0.14) : Color.clear)
-                    )
-                    .overlay(
+                if let mapped {
+                    controlKeycap(mapped, isSelected: isSelected, isPressed: isPressed)
+                } else {
+                    ZStack {
                         Circle()
-                            .strokeBorder(
-                                isSelected
-                                    ? Color.accentColor
-                                    : (isMapped ? Color.accentColor.opacity(0.6) : Color.clear),
-                                lineWidth: isSelected ? 1.5 : 1
+                            .fill(isPressed ? Color.accentColor : Color.clear)
+                            .overlay(
+                                Circle()
+                                    .strokeBorder(
+                                        isSelected ? Color.accentColor : Color.clear,
+                                        lineWidth: 1.5
+                                    )
                             )
-                    )
 
-                Image(systemName: symbol)
-                    .font(.system(size: 7, weight: .bold))
-                    .foregroundStyle(
-                        isPressed
-                            ? .white
-                            : (isSelected || isMapped ? Color.accentColor : palette.mutedLabel)
-                    )
+                        Image(systemName: symbol)
+                            .font(.system(size: 7, weight: .bold))
+                            .foregroundStyle(
+                                isPressed
+                                    ? .white
+                                    : (isSelected ? Color.accentColor : palette.mutedLabel)
+                            )
+                    }
+                    .frame(width: 15, height: 15)
+                    .contentShape(Circle().inset(by: -4))
+                }
             }
             .frame(width: 15, height: 15)
-            .contentShape(Circle().inset(by: -4))
+            .scaleEffect(isPressed ? 0.94 : 1.0)
+            .animation(.easeOut(duration: 0.10), value: isPressed)
         }
         .buttonStyle(.plain)
+        .zIndex(isSelected ? 2 : (mapped != nil ? 1 : 0))
         .help(tooltip(for: id))
     }
 
-    // MARK: - Exterior Keycap Callouts + Hairline Leaders
+    // MARK: - On-Control Keycap Badges
 
-    private struct CalloutSpec {
-        let id: String
-        let badge: CGPoint
-        let anchor: CGPoint
-    }
-
-    private var calloutSpecs: [CalloutSpec] {
-        [
-            // D-pad (left exterior)
-            CalloutSpec(id: "hat_up", badge: CGPoint(x: 42, y: 100), anchor: CGPoint(x: cx - 116, y: 122)),
-            CalloutSpec(id: "hat_left", badge: CGPoint(x: 34, y: 146), anchor: CGPoint(x: cx - 140, y: 146)),
-            CalloutSpec(id: "hat_down", badge: CGPoint(x: 42, y: 192), anchor: CGPoint(x: cx - 116, y: 170)),
-            CalloutSpec(id: "hat_right", badge: CGPoint(x: cx - 32, y: 24), anchor: CGPoint(x: cx - 92, y: 146)),
-
-            // Center bridge (top & bottom exterior)
-            CalloutSpec(id: "select", badge: CGPoint(x: cx - 20, y: 56), anchor: CGPoint(x: cx - 20, y: 132)),
-            CalloutSpec(id: "start", badge: CGPoint(x: cx + 20, y: 56), anchor: CGPoint(x: cx + 20, y: 132)),
-            CalloutSpec(id: "share", badge: CGPoint(x: cx - 22, y: 300), anchor: CGPoint(x: cx - 22, y: 178)),
-            CalloutSpec(id: "home", badge: CGPoint(x: cx + 22, y: 300), anchor: CGPoint(x: cx + 22, y: 178)),
-
-            // Face diamond (right exterior)
-            CalloutSpec(id: "north", badge: CGPoint(x: 494, y: 100), anchor: CGPoint(x: cx + 116, y: 119)),
-            CalloutSpec(id: "east", badge: CGPoint(x: 502, y: 146), anchor: CGPoint(x: cx + 143, y: 146)),
-            CalloutSpec(id: "south", badge: CGPoint(x: 494, y: 192), anchor: CGPoint(x: cx + 116, y: 173)),
-            CalloutSpec(id: "west", badge: CGPoint(x: cx + 32, y: 24), anchor: CGPoint(x: cx + 89, y: 146)),
-
-            // Left stick (cleanly below the shell arch)
-            CalloutSpec(id: "axis_x_neg", badge: CGPoint(x: cx - 92, y: 348), anchor: CGPoint(x: cx - 96, y: 212)),
-            CalloutSpec(id: "axis_x_pos", badge: CGPoint(x: cx - 26, y: 348), anchor: CGPoint(x: cx - 20, y: 212)),
-            CalloutSpec(id: "axis_y_neg", badge: CGPoint(x: cx - 58, y: 322), anchor: CGPoint(x: cx - 58, y: 174)),
-            CalloutSpec(id: "axis_y_pos", badge: CGPoint(x: cx - 58, y: 368), anchor: CGPoint(x: cx - 58, y: 250)),
-            CalloutSpec(id: "ls", badge: CGPoint(x: cx - 142, y: 348), anchor: CGPoint(x: cx - 58, y: 212)),
-
-            // Right stick (mirrored cleanly below the shell arch)
-            CalloutSpec(id: "axis_rx_neg", badge: CGPoint(x: cx + 26, y: 348), anchor: CGPoint(x: cx + 20, y: 212)),
-            CalloutSpec(id: "axis_rx_pos", badge: CGPoint(x: cx + 92, y: 348), anchor: CGPoint(x: cx + 96, y: 212)),
-            CalloutSpec(id: "axis_ry_neg", badge: CGPoint(x: cx + 58, y: 322), anchor: CGPoint(x: cx + 58, y: 174)),
-            CalloutSpec(id: "axis_ry_pos", badge: CGPoint(x: cx + 58, y: 368), anchor: CGPoint(x: cx + 58, y: 250)),
-            CalloutSpec(id: "rs", badge: CGPoint(x: cx + 142, y: 348), anchor: CGPoint(x: cx + 58, y: 212)),
-        ]
-    }
-
-    private var leaderLinesLayer: some View {
-        Canvas { context, _ in
-            for spec in calloutSpecs where model.mappings[spec.id] != nil {
-                let isHighlighted = model.selectedControl == spec.id || model.pressedControls.contains(spec.id)
-                var line = Path()
-                line.move(to: spec.badge)
-                line.addLine(to: spec.anchor)
-                context.stroke(
-                    line,
-                    with: .color(isHighlighted ? Color.accentColor.opacity(0.65) : palette.leaderLine),
-                    style: StrokeStyle(lineWidth: isHighlighted ? 1.2 : 0.75, dash: isHighlighted ? [] : [2.5, 2.5])
+    private func controlKeycap(_ shortcut: String, isSelected: Bool, isPressed: Bool) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 5, style: .continuous)
+        return Text(shortcutDisplayLabel(shortcut))
+            .font(.system(size: 9.5, weight: .semibold, design: .rounded))
+            .foregroundStyle(isPressed ? .white : (isSelected ? Color.accentColor : .primary))
+            .padding(.horizontal, 5)
+            .padding(.vertical, 2)
+            .frame(minWidth: 19, minHeight: 17)
+            .fixedSize()
+            .background(
+                shape.fill(isPressed ? Color.accentColor : palette.keycapFill)
+            )
+            .overlay(
+                shape.strokeBorder(
+                    isSelected ? Color.accentColor : palette.keycapBorder,
+                    lineWidth: isSelected ? 1.5 : 0.75
                 )
-            }
-        }
-    }
-
-    private var mappedCalloutsLayer: some View {
-        ZStack {
-            ForEach(calloutSpecs, id: \.id) { spec in
-                if let shortcut = model.mappings[spec.id] {
-                    floatingKeycap(controlID: spec.id, shortcut: shortcut)
-                        .position(spec.badge)
-                }
-            }
-        }
-    }
-
-    private func floatingKeycap(controlID: String, shortcut: String) -> some View {
-        let isSelected = model.selectedControl == controlID
-        let isPressed = model.pressedControls.contains(controlID)
-        let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
-
-        return Button {
-            model.selectedControl = controlID
-        } label: {
-            Text(shortcutDisplayLabel(shortcut))
-                .font(.system(size: 10.5, weight: .semibold, design: .rounded))
-                .foregroundStyle(isPressed ? .white : (isSelected ? Color.accentColor : .primary))
-                .padding(.horizontal, 7)
-                .padding(.vertical, 3.5)
-                .background(
-                    shape.fill(isPressed ? Color.accentColor : palette.keycapFill)
-                )
-                .overlay(
-                    shape.strokeBorder(
-                        isSelected ? Color.accentColor : palette.keycapBorder,
-                        lineWidth: isSelected ? 1.5 : 0.75
-                    )
-                )
-                .shadow(color: palette.keycapShadow, radius: isPressed ? 0.5 : 2.5, x: 0, y: isPressed ? 0.5 : 1.5)
-                .scaleEffect(isPressed ? 0.96 : 1.0)
-                .animation(.easeOut(duration: 0.10), value: isPressed)
-        }
-        .buttonStyle(.plain)
-        .help("\(controlID) → \(shortcut)")
+            )
+            .shadow(color: palette.keycapShadow, radius: isPressed ? 0.5 : 2, x: 0, y: isPressed ? 0.5 : 1)
     }
 
     private func inlineKeycap(_ shortcut: String, inverted: Bool) -> some View {
